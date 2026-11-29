@@ -40,7 +40,7 @@ div[data-testid="stMetric"] {border: 1px solid #e2e8f0; border-radius: 14px; pad
 AUTO = "Auto: the brains choose"
 TITLE_TO_KEY = {v: k for k, v in brains.PRODUCT_TITLES.items()}
 TRADE_KEY_BY_LABEL = {v["label"]: k for k, v in sheets.TRADES.items()}
-MARKET_CURRENCY = {"United States": "USD", "United Kingdom": "GBP", "Canada": "CAD", "Europe": "EUR"}
+MARKET_CURRENCY = {"United States": "USD", "United Kingdom": "GBP", "Canada": "CAD", "Europe": "EUR", "Australia": "AUD"}
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 ss = st.session_state
