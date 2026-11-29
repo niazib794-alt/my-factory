@@ -24,6 +24,8 @@ FONT = "Arial"
 YELLOW, BLUE, GREY = "FFF2CC", "E2E8F0", "F1F5F9"
 NAVY, HEAD = "173B75", "1E3A8A"
 SYMBOL = {"USD": "$", "CAD": "CA$", "GBP": "£", "EUR": "€", "AUD": "A$"}
+MARKET_OF = {"USD": "USA", "CAD": "Canada", "GBP": "UK", "EUR": "Europe", "AUD": "Australia"}
+TRADE_CELL = "Settings!$B$7"   # the Trade cell on Settings, same row in every product
 
 START, SET = "START HERE", "Settings"
 JOB, EXTRA, INV, DASH = "Job Costing", "Extra Work Log", "Invoice Tracker", "Dashboard"
@@ -42,7 +44,7 @@ PRODUCT_SHEETS = {
 }
 KIND_NAME = {"text": "text", "date": "date", "money": "money", "num": "number", "pct": "percent",
              "c_money": "money, automatic", "c_pct": "percent, automatic",
-             "c_int": "whole number, automatic", "c_text": "text, automatic"}
+             "c_int": "whole number, automatic", "c_text": "text, automatic", "c_days": "days, automatic"}
 
 # kind -> (fill colour, number format, editable by the buyer)
 KINDS = {
@@ -54,6 +56,7 @@ KINDS = {
     "c_money": ("CALC", "MONEY", False),
     "c_pct": ("CALC", "0.0%", False),
     "c_int": ("CALC", "0", False),
+    "c_days": ("CALC", "0.0", False),
     "c_text": ("CALC", "General", False),
 }
 
@@ -92,12 +95,18 @@ COLUMNS = {
         ("Materials", "money", 14, None, None),
         ("Other cost", "money", 13, None, None),
         ("Markup %", "pct", 11, None, None),
-        ("Proposed charge", "c_money", 15, '=IF(B{r}="","",(G{r}*H{r}+I{r}+J{r})*(1+K{r}))', None),
+        ("Proposed charge", "c_money", 15, "=IF($B{r}=\"\",\"\",IF(OR(AND(G{r}<>\"\",NOT(ISNUMBER(G{r}))),AND(H{r}<>\"\",NOT(ISNUMBER(H{r}))),AND(I{r}<>\"\",NOT(ISNUMBER(I{r}))),AND(J{r}<>\"\",NOT(ISNUMBER(J{r}))),AND(K{r}<>\"\",NOT(ISNUMBER(K{r}))),AND(N{r}<>\"\",NOT(ISNUMBER(N{r}))),AND(R{r}<>\"\",NOT(ISNUMBER(R{r}))),N(G{r})<0,N(H{r})<0,N(I{r})<0,N(J{r})<0,N(N{r})<0,N(R{r})<0),\"Check numbers\",(N(G{r})*N(H{r})+N(I{r})+N(J{r}))*(1+N(K{r}))))", None),
         ("Client decision", "text", 18, None, ["Waiting for client", "Approved", "Rejected", "Scope changed"]),
         ("Approved amount", "money", 15, None, None),
         ("Date approved", "date", 13, None, None),
-        ("Billing", "text", 14, None, ["Not billed", "Billed"]),
+        ("Billing", "text", 15, None, ["Not billed", "Partly billed", "Billed"]),
         ("Notes", "text", 30, None, None),
+        ("Amount billed", "money", 14, None, None),
+        ("Date billed", "date", 13, None, None),
+        ("Still to bill", "c_money", 14, "=IF($B{r}=\"\",\"\",IF($M{r}<>\"Approved\",\"\",MAX(0,N(N{r})-N(R{r}))))", None),
+        ("Row check", "c_text", 28, "=IF($B{r}=\"\",\"\",IF(OR(AND(G{r}<>\"\",NOT(ISNUMBER(G{r}))),AND(H{r}<>\"\",NOT(ISNUMBER(H{r}))),AND(I{r}<>\"\",NOT(ISNUMBER(I{r}))),AND(J{r}<>\"\",NOT(ISNUMBER(J{r}))),AND(K{r}<>\"\",NOT(ISNUMBER(K{r}))),AND(N{r}<>\"\",NOT(ISNUMBER(N{r}))),AND(R{r}<>\"\",NOT(ISNUMBER(R{r}))),N(G{r})<0,N(H{r})<0,N(I{r})<0,N(J{r})<0,N(N{r})<0,N(R{r})<0),\"Check numbers\",IF(C{r}=\"\",\"Enter the date requested\",IF(P{r}=\"\",\"Choose Billing\",IF(AND(M{r}=\"Approved\",N(N{r})=0),\"Approved: type the amount\",IF(AND(G{r}<>\"\",H{r}=\"\"),\"Labor rate missing\",IF(AND(M{r}=\"Approved\",R{r}<>\"\",N(R{r})>N(N{r})),\"Billed more than approved\",IF(AND(P{r}=\"Billed\",R{r}=\"\"),\"Billed: type the amount billed\",IF(AND(K{r}=\"\"),\"Markup blank: 0% used\",\"OK\")))))))))", None),
+        ("Days to decide", "c_days", 12, "=IF(AND($B{r}<>\"\",$M{r}=\"Approved\",ISNUMBER(C{r}),ISNUMBER(O{r})),O{r}-C{r},\"\")", None),
+        ("Days waiting", "c_days", 12, "=IF(AND($B{r}<>\"\",$M{r}=\"Waiting for client\",ISNUMBER(C{r})),TODAY()-C{r},\"\")", None),
     ],
     INV: [
         ("Invoice #", "text", 11, None, None),
@@ -126,8 +135,8 @@ COLUMNS = {
 HINTS = {
     JOB: "Yellow cells = type here. Grey cells = automatic. One row per job. Client / Job is required. "
          "Leave Overhead % blank to use the default in Settings.",
-    EXTRA: "Yellow cells = type here. Grey cells = automatic. One row per extra-work request. Choose Approved only "
-           "after the client agrees, then type the approved amount.",
+    EXTRA: "Yellow cells = type here. Grey cells = automatic. One row per extra-work request. New rows start as "
+           "Not billed. Choose Approved only after the client agrees, then type the approved amount. Row check says what to fix.",
     INV: "Yellow cells = type here. Grey cells = automatic. One row per invoice. Invoice amount is required. "
          "Status and aging update every day, using today's date.",
 }
@@ -138,7 +147,7 @@ EXAMPLES = {
           "Profit: 154 | Margin: 44%"],
     EXTRA: ["Change ID C-001 | Job / Client: {TRADE_EXAMPLE} | Extra work: one extra item agreed in writing | "
             "Labor: 1 h x 45 = 45 | Materials: 30 | Markup 20% | Proposed charge: (45 + 30) x 1.20 = 90 | "
-            "Client decision: Approved | Approved amount: 90 | Billing: Not billed"],
+            "Client decision: Approved | Approved amount: 90 | Billing: Not billed | Still to bill: 90"],
     INV: ["Invoice # 1001 | Client / Job: Smith house | Invoice date: 2026-10-01 | Due date: 2026-10-31 | "
           "Invoice amount: 350 | Amount paid: 200 | Balance due: 150 | After the due date the status "
           "shows Overdue and the balance moves into the aging buckets on the Dashboard"],
@@ -152,6 +161,7 @@ RED_FONT = Font(name=FONT, color="991B1B", bold=True)
 AMBER_FILL = PatternFill(fill_type="solid", start_color="FEF3C7", end_color="FEF3C7")
 AMBER_FONT = Font(name=FONT, color="92400E")
 MARKUP_FILL = PatternFill(fill_type="solid", start_color="FDBA74", end_color="FDBA74")
+ROW_CHECK_FILL = PatternFill(fill_type="solid", start_color="FFEDD5", end_color="FFEDD5")
 PROTECT_ON = True
 VALIDATIONS_ON = True
 CONDITIONAL_ON = True
@@ -239,8 +249,23 @@ def _rules(name):
         return [(f"N{FIRST}:N{LAST}",
                  FormulaRule(formula=[f'AND($M{FIRST}="Approved",$N{FIRST}="")'], fill=AMBER_FILL, font=AMBER_FONT)),
                 (f"K{FIRST}:K{LAST}",
-                 FormulaRule(formula=[f'AND($B{FIRST}<>"",$K{FIRST}="")'], fill=MARKUP_FILL))]
+                 FormulaRule(formula=[f'AND($B{FIRST}<>"",$K{FIRST}="")'], fill=MARKUP_FILL)),
+                (f"U{FIRST}:U{LAST}",
+                 FormulaRule(formula=[f'AND($U{FIRST}<>"",$U{FIRST}<>"OK")'], fill=ROW_CHECK_FILL)),
+                (f"R{FIRST}:R{LAST}",
+                 FormulaRule(formula=[f'AND(ISNUMBER($R{FIRST}),ISNUMBER($N{FIRST}),$R{FIRST}>$N{FIRST})'], fill=RED_FILL, font=RED_FONT))]
     return []
+
+
+def _trade_helper(ws, last):
+    """Hidden cell X1 holds the Trade from Settings. Header colours follow it through conditional formatting,
+    so changing the Trade updates the colours without changing any amount."""
+    ws["X1"] = f"={TRADE_CELL}"
+    ws.column_dimensions["X"].hidden = True
+    for _key, t in TRADES.items():
+        rule = FormulaRule(formula=[f'$X$1="{t["label"]}"'], fill=_fill(t["primary"]),
+                           font=Font(name=FONT, bold=True, color="FFFFFF"), stopIfTrue=True)
+        ws.conditional_formatting.add(f"A1:{last}1 A3:{last}3", rule)
 
 
 def _data_sheet(wb, name, cur, layout="laptop"):
@@ -280,6 +305,8 @@ def _data_sheet(wb, name, cur, layout="laptop"):
             if spec[3]:
                 cell.value = spec[3].format(r=r)
             _style(cell, spec[1], cur)
+            if name == EXTRA and spec[0] == "Billing":
+                cell.value = "Not billed"
     for ci, spec in enumerate(cols, 1) if VALIDATIONS_ON else []:
         col = get_column_letter(ci)
         if spec[4]:
@@ -302,6 +329,13 @@ def _data_sheet(wb, name, cur, layout="laptop"):
             dv.showErrorMessage = True
             ws.add_data_validation(dv)
             dv.add(f"{col}{FIRST}:{col}{LAST}")
+        elif spec[1] == "num":
+            dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1000", allow_blank=True)
+            dv.error = "Type hours from 0 to 1000, for example 2.5."
+            dv.errorTitle = "Labor hours"
+            dv.showErrorMessage = True
+            ws.add_data_validation(dv)
+            dv.add(f"{col}{FIRST}:{col}{LAST}")
         elif spec[1] == "pct":
             dv = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=True)
             dv.error = "Type a percent between 0% and 100%, for example 12%."
@@ -311,6 +345,8 @@ def _data_sheet(wb, name, cur, layout="laptop"):
             dv.add(f"{col}{FIRST}:{col}{LAST}")
     for rng, rule in (_rules(name) if CONDITIONAL_ON else []):
         ws.conditional_formatting.add(rng, rule)
+    if name == EXTRA:
+        _trade_helper(ws, last)
     if layout == "phone":
         for r in range(FIRST, LAST + 1):
             for ci in range(1, len(cols) + 1):
@@ -368,8 +404,13 @@ def _settings_sheet(wb, cur, business, module=""):
             ("Trade", TRADES[TRADE]["label"], "text", "Your trade. Pick one from the list. It sets the header colours."),
         ]
     if module == "change_orders":
-        rows = [(a, b_, c, "Not used in this workbook. It belongs to the Job Costing product.") if i < 3 else (a, b_, c, d)
-                for i, (a, b_, c, d) in enumerate(rows)]
+        rows = [
+            ("Your business name", business, "text", "Shown on START HERE and in the Dashboard title."),
+            ("Market", MARKET_OF.get(cur, "USA"), "c_text", "Set when this file was built. Use the file for your market."),
+            ("Currency", cur, "c_text", "Amounts show in this currency and are never converted. Use the file for your currency."),
+            ("Trade", TRADES[TRADE]["label"], "text", "Your trade. Pick one from the list. It sets the header colours and never changes an amount."),
+            ("Date format", "yyyy-mm-dd", "c_text", "Type dates as year-month-day, for example 2026-11-24."),
+        ]
     for i, (label, value, kind, note) in enumerate(rows, 4):
         a = ws.cell(row=i, column=1, value=label)
         a.font = _font(True)
@@ -398,7 +439,7 @@ def _settings_sheet(wb, cur, business, module=""):
             dvp.showErrorMessage = True
             ws.add_data_validation(dvp)
             dvp.add("B5")
-        else:
+        elif module != "change_orders":
             dv = DataValidation(type="list", formula1='"Direct cost,Quote"', allow_blank=False)
             ws.add_data_validation(dv)
             dv.add("B4")
@@ -429,16 +470,42 @@ def dashboard_blocks(module):
              "Target is set in Settings"),
         ]))
     if module in ("change_orders", "bundle"):
-        m, n, l, bl = _rng(EXTRA, "M"), _rng(EXTRA, "N"), _rng(EXTRA, "L"), _rng(EXTRA, "P")
+        m, n, l, r_, t_, u_, v_, w_, g_ = (_rng(EXTRA, c) for c in "MNLRTUVWG")
         b = _rng(EXTRA, "B")
+        approved = f'COUNTIFS({m},"Approved",{b},"<>")'
+        rejected = f'COUNTIFS({m},"Rejected",{b},"<>")'
         blocks.append(("EXTRA WORK", [
-            ("Requests logged", f"=COUNTA({_rng(EXTRA, 'B')})", "c_int", ""),
+            ("Requests logged", f"=COUNTA({b})", "c_int", ""),
             ("Waiting for client", f'=COUNTIFS({m},"Waiting for client",{b},"<>")', "c_int", "Follow up on these"),
-            ("Total proposed charges", f"=SUM({l})", "c_money", ""),
+            ("Approved", f"={approved}", "c_int", ""),
+            ("Rejected", f"={rejected}", "c_int", ""),
+            ("Scope changed", f'=COUNTIFS({m},"Scope changed",{b},"<>")', "c_int", ""),
+        ]))
+        blocks.append(("MONEY", [
+            ("Total proposed charges (all requests)", f'=SUMIFS({l},{b},"<>")', "c_money", "Includes waiting and rejected requests."),
+            ("Proposed on rejected requests", f'=SUMIFS({l},{m},"Rejected",{b},"<>")', "c_money", ""),
             ("Approved amount", f'=SUMIFS({n},{m},"Approved",{b},"<>")', "c_money", ""),
-            ("Approved, not billed yet", f'=SUMIFS({n},{m},"Approved",{bl},"<>Billed",{b},"<>")', "c_money",
-             "Invoice these now"),
-            ("Approved but no amount typed", f'=COUNTIFS({m},"Approved",{n},"",{b},"<>")', "c_int", "Should be 0"),
+            ("Billed so far (approved work)", f'=SUMIFS({r_},{m},"Approved",{b},"<>")', "c_money", ""),
+            ("Approved, still to bill", f"=SUM({t_})", "c_money", "Invoice these now"),
+            ("Check: approved minus billed minus still to bill",
+             f'=ROUND(SUMIFS({n},{m},"Approved",{b},"<>")-SUMIFS({r_},{m},"Approved",{b},"<>")-SUM({t_}),2)',
+             "c_money", "Should be 0. A negative number means you billed more than approved."),
+        ]))
+        blocks.append(("WARNINGS", [
+            ("Approved but no amount typed", f'=COUNTIFS({m},"Approved",{b},"<>",{n},"")+COUNTIFS({m},"Approved",{b},"<>",{n},0)',
+             "c_int", "Should be 0"),
+            ("Billed more than approved", f'=COUNTIFS({u_},"Billed more than approved")', "c_int", "Should be 0"),
+            ("Rows with a message in Row check", f'=COUNTIFS({u_},"<>OK",{b},"<>")', "c_int",
+             "Should be 0. Read the Row check column."),
+        ]))
+        blocks.append(("SPEED AND RATES", [
+            ("Average days to decide (approved)", f'=IF(COUNT({v_})=0,"",AVERAGE({v_}))', "c_days", ""),
+            ("Average days waiting (open requests)", f'=IF(COUNT({w_})=0,"",AVERAGE({w_}))', "c_days", ""),
+            ("Oldest open request (days)", f'=IF(COUNT({w_})=0,"",MAX({w_}))', "c_int", ""),
+            ("Approval rate", f'=IF({approved}+{rejected}=0,"",{approved}/({approved}+{rejected}))', "c_pct",
+             "Approved out of approved plus rejected"),
+            ("Proposed charges per labor hour", f'=IF(SUM({g_})=0,"",SUMIFS({l},{b},"<>")/SUM({g_}))', "c_money",
+             "Includes materials and markup"),
         ]))
     if module in ("receivables", "bundle"):
         g, e, f_, j = _rng(INV, "G"), _rng(INV, "E"), _rng(INV, "F"), _rng(INV, "J")
@@ -539,6 +606,8 @@ def _start_sheet(ws, module, cur, business, layout="laptop"):
                   "1. Open Settings. Check the yellow values: business name, overhead method, default "
                   "overhead % and target margin.")),
         ("text", "2. Type one row per item in the yellow cells. Client / Job is required on every row."),
+        *([("text", "New rows start as Not billed. When you invoice, change Billing to Partly billed or Billed, and type the Amount billed.")]
+          if module == "change_orders" else []),
         ("text", dash_tip(module)),
         ("head", "Limits and protection"),
         ("text", f"Each table holds {N_ROWS} rows. " + (
@@ -605,7 +674,7 @@ def build_workbook(module, currency="USD", business=None, layout="laptop", theme
     if trade not in TRADES:
         raise ValueError(f"unknown trade: {trade}")
     BRAND = brand or BRAND_DEFAULT
-    BIZ_REF = "Settings!$B$7"
+    BIZ_REF = "Settings!$B$4" if module == "change_orders" else "Settings!$B$7"
     business = business or BRAND
     PROTECT_ON, VALIDATIONS_ON, CONDITIONAL_ON = bool(protect), bool(validations), bool(conditional)
     TRADE = trade
@@ -634,6 +703,9 @@ def build_workbook(module, currency="USD", business=None, layout="laptop", theme
     for name in PRODUCT_SHEETS[module]:
         wb[name].sheet_properties.tabColor = HEAD
     wb[DASH].sheet_properties.tabColor = DASH_TAB
+    if module == "change_orders":
+        for sheet_name, last_col in ((START, "A"), (SET, "C"), (DASH, "C")):
+            _trade_helper(wb[sheet_name], last_col)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -801,7 +873,7 @@ def _word_width(header):
 
 DASH_TIPS = {
     "job_costing": "losses and jobs below target margin",
-    "change_orders": "approved work with no amount typed, and approved work not billed yet",
+    "change_orders": "approved work with no amount typed, approved work still to bill, and Row check messages",
     "receivables": "overdue invoices and follow-ups due within your reminder days or late",
     "bundle": "losses, jobs below target margin, approved work with no amount, overdue invoices and follow-ups",
 }
