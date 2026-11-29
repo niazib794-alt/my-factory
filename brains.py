@@ -110,8 +110,9 @@ FACTS = {
         "description": ("Log every extra-work request in one workbook. For each request, enter the job, the date, who asked, "
                         "the labor hours and rate, the materials and other costs. Set your markup, and the workbook shows "
                         "the proposed charge. Record the client decision, so you can see which requests are approved, "
-                        "pending or rejected. The Dashboard shows the approved work that has no amount typed and the "
-                        "approved work not billed yet. It is a Google Sheets and Excel (.xlsx) template with no macros, "
+                        "pending, approved, rejected or scope changed. The Dashboard shows approved work with no amount typed, "
+                        "approved work still to bill, and a Row check column that says what to fix. Each file is built for one "
+                        "currency (USD, GBP, EUR, CAD or AUD). It is a Google Sheets and Excel (.xlsx) template with no macros, "
                         "with a desktop layout and a phone layout. You type your own numbers. It gives no legal, tax or "
                         "accounting advice."),
         "hook": "Log each extra-work request and see its client decision, proposed charge and billing status in one place.",
@@ -119,7 +120,8 @@ FACTS = {
                    "Open Settings and type your business name.",
                    "Type one row per extra-work request in the yellow cells, then open the Dashboard to check approved work."],
         "included": ["Extra work log for each request", "Client decision list with pending, approved and rejected",
-                     "Proposed charge with your markup", "Dashboard with approved work not billed yet",
+                     "Proposed charge with your markup", "Billing with partial billing", "Row check warnings",
+                     "Dashboard with approved work still to bill",
                      "Buyer guide inside the file"],
         "not_included": ["Legal advice on contracts or change orders", "Payroll or invoicing",
                          "Automatic link to your accounting software"],
