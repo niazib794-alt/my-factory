@@ -229,14 +229,14 @@ if "key_status" not in ss:
 if "proj" not in ss:
     ss["proj"] = store.new_project("My first project", "Plumbers & Electricians", "USD",
                                    secret("BRAND_NAME", sheets.BRAND_DEFAULT), ["United States"])
-    ss["proj"]["trade"], ss["proj"]["market"] = "plumb_elec", "United States"
+    ss["proj"]["trade"], ss["proj"]["market"] = "plumber", "United States"
 proj = ss["proj"]
-proj.setdefault("trade", "plumb_elec")
+proj.setdefault("trade", "plumber")
 proj.setdefault("market", "United States")
 
 
 def _sync_widgets(p):
-    ss["trade_sel"] = sheets.TRADES.get(p.get("trade", "plumb_elec"), sheets.TRADES["plumb_elec"])["label"]
+    ss["trade_sel"] = sheets.TRADES.get(p.get("trade", "plumber"), sheets.TRADES["plumber"])["label"]
     ss["mkt"] = p.get("market", "United States") if p.get("market") in MARKET_CURRENCY else "United States"
     ss["brand"] = p.get("business", sheets.BRAND_DEFAULT)
     ss["compl"] = "\n".join(p.get("complaints", []))
@@ -244,7 +244,7 @@ def _sync_widgets(p):
 
 def cb_new():
     p = store.new_project(f"New project {store.now()}", "", "USD", secret("BRAND_NAME", sheets.BRAND_DEFAULT), [])
-    p["trade"], p["market"] = ss.get("trade_key", "plumb_elec"), ss.get("mkt", "United States")
+    p["trade"], p["market"] = ss.get("trade_key", "plumber"), ss.get("mkt", "United States")
     ss["proj"] = p
     store.save_project(p)
     _sync_widgets(p)
@@ -549,7 +549,7 @@ with tab_make:
                 st.info("Sent back. Press 'Continue from where it stopped'.")
 
     if ss.get("pkg") and ss.get("pkg_name"):
-        st.markdown("#### Upload package (buyer ZIP)")
+        st.markdown("#### Upload package (is buyer ZIP)")
         st.download_button("📦 Buyer ZIP (upload this)", ss["pkg"], file_name=ss["pkg_name"] + "_BUYER.zip",
                            mime="application/zip", key="dl_zip")
         st.caption("Four workbooks (Google Sheets and Excel, each locked or unlocked) and the how-to file.")
@@ -567,7 +567,7 @@ with tab_make:
     if proj["versions"]:
         st.markdown("#### Approved versions of this project")
         for v in reversed(proj["versions"]):
-            tcol = sheets.TRADES.get(v.get("trade", "plumb_elec"), sheets.TRADES["plumb_elec"])["primary"]
+            tcol = sheets.TRADES.get(v.get("trade", "plumber"), sheets.TRADES["plumber"])["primary"]
             st.markdown(f"{chip('v' + str(v['v']), tcol)} {v['date']} · {v['product']} · {', '.join(v['types'])}",
                         unsafe_allow_html=True)
 
