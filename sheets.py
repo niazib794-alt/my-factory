@@ -168,29 +168,28 @@ CONDITIONAL_ON = True
 OVERRIDE_TEXT = {}  # brain text: start lines and tab hints
 BRAND_DEFAULT = config.BRAND_NAME
 FORMULA_FILL = "E2E8F0"  # grey: automatic cells in every file
-TRADES = {  # header colour (primary), accent, example job, pin palette wording
-    "plumb_elec": {"label": "Plumbers & Electricians", "primary": "1E3A8A", "accent": "F59E0B",
-                   "example": "Kitchen sink repair", "palette": "navy blue headers with amber gold accents"},
-    "hvac": {"label": "HVAC & AC Repair Technicians", "primary": "0F766E", "accent": "475569",
-             "example": "AC unit service call", "palette": "teal blue headers with cool grey accents"},
-    "general": {"label": "General Contractors & Builders", "primary": "166534", "accent": "334155",
-                "example": "Bathroom remodel, phase 1", "palette": "forest green headers with slate charcoal accents"},
-    "roofing": {"label": "Roofing & Siding Contractors", "primary": "991B1B", "accent": "FEF3C7",
-                "example": "Roof leak repair", "palette": "crimson red headers with warm cream accents"},
-    "landscape": {"label": "Landscaping & Lawn Care Services", "primary": "047857", "accent": "4D7C0F",
-                  "example": "Monthly lawn mowing add-on", "palette": "emerald green headers with earthy olive accents"},
-    "painters": {"label": "Painters & Drywall Contractors", "primary": "3730A3", "accent": "E0F2FE",
-                 "example": "Hallway repaint and patch", "palette": "royal indigo headers with soft sky blue accents"},
-    "handyman": {"label": "Handyman & Home Repair Services", "primary": "C2410C", "accent": "F3F4F6",
-                 "example": "Replace a door lock", "palette": "burnt orange headers with neutral sand accents"},
-    "other": {"label": "Other trade (neutral)", "primary": "1F2937", "accent": "E5E7EB",
-              "example": "Your own job", "palette": "charcoal headers with light grey accents"},
+TRADES = {
+    "plumber": {"label": "Plumber", "primary": "1E3A8A", "accent": "F59E0B", "example": "Bathroom leak repair"},
+    "electrician": {"label": "Electrician", "primary": "B45309", "accent": "FDE68A", "example": "Kitchen circuit fix"},
+    "hvac": {"label": "HVAC / AC Repair", "primary": "0F766E", "accent": "475569", "example": "AC service call"},
+    "handyman": {"label": "Handyman", "primary": "C2410C", "accent": "F3F4F6", "example": "Door and lock repair"},
+    "builder": {"label": "Builder (general contractor)", "primary": "166534", "accent": "F0FDF4", "example": "Bathroom remodel, phase 1"},
+    "painter": {"label": "Painter", "primary": "3730A3", "accent": "E0F2FE", "example": "Two-room repaint"},
+    "roofing": {"label": "Roofing and Siding", "primary": "991B1B", "accent": "FEF3C7", "example": "Roof patch repair"},
+    "landscape": {"label": "Landscaping and Lawn Care", "primary": "3F6212", "accent": "ECFCCB", "example": "Lawn cut and edge"},
+    "car_repair": {"label": "Car Repair", "primary": "334155", "accent": "E2E8F0", "example": "Brake pad replacement"},
+    "other": {"label": "Other trade", "primary": "475569", "accent": "F1F5F9", "example": "Small repair job"},
 }
-TRADE_LABELS = [v["label"] for v in TRADES.values()]
+# older project files used these keys; they keep working and show the new name
+LEGACY_TRADES = {"plumb_elec": "plumber", "general": "builder", "painters": "painter"}
+for _old, _new in LEGACY_TRADES.items():
+    TRADES[_old] = TRADES[_new]
+
+TRADE_LABELS = [v["label"] for k, v in TRADES.items() if k not in LEGACY_TRADES]
 DEFAULT_STYLE = {"phone_font": 13, "phone_row": 30, "phone_min_width": 12, "phone_border": "D1D5DB"}
 BORDER_CYCLE = ["D1D5DB", "CBD5E1", "B8C4D6", "9AA8BC"]
 BRAND = BRAND_DEFAULT
-TRADE = "plumb_elec"
+TRADE = "plumber"
 LAYOUT_NOW = "laptop"
 STYLE = dict(DEFAULT_STYLE)
 PHONE_BORDER = Border(bottom=Side(style="thin", color=DEFAULT_STYLE["phone_border"]))
@@ -257,12 +256,14 @@ def _rules(name):
     return []
 
 
-def _trade_helper(ws, last):
-    """Hidden cell X1 holds the Trade from Settings. Header colours follow it through conditional formatting,
-    so changing the Trade updates the colours without changing any amount."""
-    ws["X1"] = f"={TRADE_CELL}"
+def _trade_helper(ws, last, trade_cell):
+    """Hidden cell X1 holds the Trade from Settings. Header colours follow it through conditional
+    formatting on every sheet, so changing the Trade updates the colours and never changes an amount."""
+    ws["X1"] = f"={trade_cell}"
     ws.column_dimensions["X"].hidden = True
-    for _key, t in TRADES.items():
+    for key, t in TRADES.items():
+        if key in LEGACY_TRADES:
+            continue
         rule = FormulaRule(formula=[f'$X$1="{t["label"]}"'], fill=_fill(t["primary"]),
                            font=Font(name=FONT, bold=True, color="FFFFFF"), stopIfTrue=True)
         ws.conditional_formatting.add(f"A1:{last}1 A3:{last}3", rule)
@@ -345,8 +346,6 @@ def _data_sheet(wb, name, cur, layout="laptop"):
             dv.add(f"{col}{FIRST}:{col}{LAST}")
     for rng, rule in (_rules(name) if CONDITIONAL_ON else []):
         ws.conditional_formatting.add(rng, rule)
-    if name == EXTRA:
-        _trade_helper(ws, last)
     if layout == "phone":
         for r in range(FIRST, LAST + 1):
             for ci in range(1, len(cols) + 1):
@@ -464,7 +463,7 @@ def dashboard_blocks(module):
             ("Total direct cost", f"=SUM({_rng(JOB, 'K')})", "c_money", ""),
             ("Total cost incl. overhead", f"=SUM({_rng(JOB, 'N')})", "c_money", ""),
             ("Total profit", f"=SUM({o})", "c_money", ""),
-            ("Overall profit margin", f'=IFERROR(SUM({o})/SUM({d}),"")', "c_pct", ""),
+            ("Overall profit margin", f'=IFERROR(SUM({o})/SUMIFS({d},{o},"<>Check numbers"),"")', "c_pct", ""),
             ("Jobs with a loss", f'=COUNTIFS({o},"<0")', "c_int", "Look at these jobs first"),
             ("Jobs below target margin", f'=COUNTIFS(\'Job Costing\'!$P$4:$P$303,"<"&Settings!$B$6,\'Job Costing\'!$P$4:$P$303,"<>",\'Job Costing\'!$B$4:$B$303,"<>")', "c_int",
              "Target is set in Settings"),
@@ -658,7 +657,7 @@ BIZ_REF = "Settings!$B$7"
 
 def build_workbook(module, currency="USD", business=None, layout="laptop", theme=None,
                    protect=True, validations=True, conditional=True, text=None,
-                   trade="plumb_elec", style=None, brand=None):
+                   trade="plumber", style=None, brand=None):
     """Return the .xlsx file as bytes.
 
     layout: "laptop" or "phone". trade: a key of TRADES (header colours). style: from refine_style().
@@ -703,9 +702,15 @@ def build_workbook(module, currency="USD", business=None, layout="laptop", theme
     for name in PRODUCT_SHEETS[module]:
         wb[name].sheet_properties.tabColor = HEAD
     wb[DASH].sheet_properties.tabColor = DASH_TAB
-    if module == "change_orders":
-        for sheet_name, last_col in ((START, "A"), (SET, "C"), (DASH, "C")):
-            _trade_helper(wb[sheet_name], last_col)
+    allowed = set(PRODUCT_SHEETS[module]) | {START, SET, DASH}
+    for name in list(wb.sheetnames):      # only this product's tabs may reach the buyer
+        if name not in allowed:
+            del wb[name]
+    trade_row = next(r for r in range(4, 20) if wb[SET][f"A{r}"].value == "Trade")
+    trade_cell = f"Settings!$B${trade_row}"
+    for ws in wb.worksheets:
+        _trade_helper(ws, get_column_letter(min(ws.max_column, 23)), trade_cell)
+    _fix_product_settings(wb, module, currency)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -882,3 +887,106 @@ DASH_TIPS = {
 def dash_tip(module):
     """The Dashboard line in START HERE names only the warnings this product really has."""
     return f"3. Open Dashboard for totals and warnings ({DASH_TIPS[module]})."
+
+
+def _harden():
+    """Formulas that show 'Check numbers' for text in a number cell, instead of #VALUE! in the totals."""
+    def set_f(specs, idx, formula):
+        h, k, w, _f, d = specs[idx]
+        specs[idx] = (h, k, w, formula, d)
+    job = COLUMNS[JOB]
+    set_f(job, 6, '=IF(B{r}="","",IF(OR(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),AND(F{r}<>"",NOT(ISNUMBER(F{r})))),"Check numbers",N(E{r})*N(F{r})))')
+    set_f(job, 10, '=IF(B{r}="","",IF(OR(ISTEXT(G{r}),AND(H{r}<>"",NOT(ISNUMBER(H{r}))),AND(I{r}<>"",NOT(ISNUMBER(I{r}))),AND(J{r}<>"",NOT(ISNUMBER(J{r})))),"Check numbers",G{r}+N(H{r})+N(I{r})+N(J{r})))')
+    set_f(job, 12, '=IF(B{r}="","",IF(OR(ISTEXT(K{r}),AND(D{r}<>"",NOT(ISNUMBER(D{r}))),AND(L{r}<>"",NOT(ISNUMBER(L{r})))),"Check numbers",IF(Settings!$B$4="Quote",N(D{r}),K{r})*IF(L{r}="",Settings!$B$5,N(L{r}))))')
+    set_f(job, 13, '=IF(B{r}="","",IF(ISTEXT(M{r}),"Check numbers",K{r}+M{r}))')
+    set_f(job, 14, '=IF(B{r}="","",IF(ISTEXT(N{r}),"Check numbers",N(D{r})-N{r}))')
+    set_f(job, 15, '=IF(B{r}="","",IF(ISTEXT(O{r}),"Check numbers",IF(N(D{r})=0,"",O{r}/D{r})))')
+    inv = COLUMNS[INV]
+    set_f(inv, 6, '=IF(OR(B{r}="",E{r}=""),"",IF(OR(NOT(ISNUMBER(E{r})),AND(F{r}<>"",NOT(ISNUMBER(F{r})))),"Check numbers",N(E{r})-N(F{r})))')
+    for idx in (7, 8, 9):
+        f = inv[idx][3]
+        set_f(inv, idx, '=IF(AND($B{r}<>"",ISTEXT(G{r})),"Check numbers",' + f[1:] + ")")
+
+
+CURRENCIES = ["USD", "GBP", "EUR", "CAD", "AUD"]
+NEUTRAL_MONEY = "#,##0.00"
+
+
+def _fix_product_settings(wb, module, cur):
+    """Currency dropdown, currency codes in money headers, neutral amounts, bundle invoice settings, alert colours."""
+    from openpyxl.utils import get_column_letter as _gl
+    set_ws = wb[SET]
+    rows = {str(set_ws[f"A{r}"].value): r for r in range(4, 20) if set_ws[f"A{r}"].value}
+    cur_row = rows["Currency"]
+    cur_cell = set_ws[f"B{cur_row}"]
+    cur_cell.fill = _fill("FFF2CC")
+    cur_cell.protection = Protection(locked=False)
+    dv = DataValidation(type="list", formula1='"' + ",".join(CURRENCIES) + '"', allow_blank=False,
+                        showErrorMessage=True, errorTitle="Currency", error="Choose USD, GBP, EUR, CAD or AUD.")
+    set_ws.add_data_validation(dv)
+    dv.add(f"B{cur_row}")
+    cur_ref = f"Settings!$B${cur_row}"
+    set_ws[f"C{cur_row}"] = ("Choose the currency. Amounts keep their numbers and the code is shown in the headers. "
+                             "Nothing is converted.")
+    for name in PRODUCT_SHEETS[module]:
+        ws = wb[name]
+        for ci, spec in enumerate(COLUMNS[name], 1):
+            if spec[1] in ("money", "c_money"):
+                ws.cell(row=3, column=ci).value = f'="{spec[0]} ("&{cur_ref}&")"'
+        for row in ws.iter_rows(min_row=FIRST, max_row=LAST):
+            for c in row:
+                if isinstance(c.number_format, str) and any(x in c.number_format for x in ("$", "£", "€")):
+                    c.number_format = NEUTRAL_MONEY
+    if module == "bundle":
+        # the Settings sheet of the bundle has the job rows only; add the invoice rows at 10 to 12
+        new_rows = [("Default payment terms (days)", 30, "whole", "Used when an invoice has no due date. Counted from the invoice date."),
+                    ("Late fee % (estimate only)", 0, "pct", "0 means no late fee. The Dashboard shows an estimate, not a charge."),
+                    ("Follow-up reminder (days)", 7, "whole", "Invoices due within this many days, or already late, are counted as follow-ups.")]
+        for i, (label, val, kind, note) in enumerate(new_rows, start=10):
+            set_ws[f"A{i}"], set_ws[f"B{i}"], set_ws[f"C{i}"] = label, val, note
+            for col in "ABC":
+                cell = set_ws[f"{col}{i}"]
+                cell.font = _font(False, 10)
+                cell.border = _box()
+                cell.alignment = Alignment(wrap_text=True, vertical="center")
+            set_ws[f"B{i}"].fill = _fill("FFF2CC")
+            set_ws[f"B{i}"].protection = Protection(locked=False)
+            set_ws[f"B{i}"].number_format = "0.0%" if kind == "pct" else "0"
+            if kind == "pct":
+                d = DataValidation(type="decimal", operator="between", formula1="0", formula2="1", allow_blank=False,
+                                   showErrorMessage=True, error="Type a percent from 0% to 100%.")
+            else:
+                d = DataValidation(type="whole", operator="between", formula1="0", formula2="365", allow_blank=False,
+                                   showErrorMessage=True, error="Type a whole number of days from 0 to 365.")
+            set_ws.add_data_validation(d)
+            d.add(f"B{i}")
+        inv = wb[INV]
+        for row in inv.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    c.value = c.value.replace("Settings!$B$4", "Settings!$B$10")
+        dash = wb[DASH]
+        for r in range(1, dash.max_row + 1):
+            label = str(dash[f"A{r}"].value or "").lower()
+            f = dash[f"B{r}"].value
+            if isinstance(f, str) and f.startswith("="):
+                if "late" in label:
+                    dash[f"B{r}"].value = f.replace("Settings!$B$5", "Settings!$B$11")
+                if "follow" in label:
+                    dash[f"B{r}"].value = f.replace("Settings!$B$6", "Settings!$B$12")
+    # alert colours: red for a text or wrong result, orange for a warning
+    job_rules = [(f"G{FIRST}:P{LAST}", f"ISTEXT(G{FIRST})", RED_FILL, RED_FONT),
+                 (f"O{FIRST}:O{LAST}", f"AND(ISNUMBER($O{FIRST}),$O{FIRST}<0)", RED_FILL, RED_FONT)]
+    inv_rules = [(f"G{FIRST}:J{LAST}", f"ISTEXT(G{FIRST})", RED_FILL, RED_FONT),
+                 (f"I{FIRST}:I{LAST}", f'$I{FIRST}="Overdue"', RED_FILL, RED_FONT),
+                 (f"I{FIRST}:I{LAST}", f'$I{FIRST}="Partly paid"', ROW_CHECK_FILL, None)]
+    for name in PRODUCT_SHEETS[module]:
+        rules = job_rules if name == JOB else inv_rules if name == INV else []
+        for rng, formula, fill, font in rules:
+            kw = dict(formula=[formula], fill=fill, stopIfTrue=False)
+            if font is not None:
+                kw["font"] = font
+            wb[name].conditional_formatting.add(rng, FormulaRule(**kw))
+
+
+_harden()
