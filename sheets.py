@@ -180,10 +180,43 @@ TRADES = {
     "car_repair": {"label": "Car Repair", "primary": "334155", "accent": "E2E8F0", "example": "Brake pad replacement"},
     "other": {"label": "Other trade", "primary": "475569", "accent": "F1F5F9", "example": "Small repair job"},
 }
+# the pin palette wording the app and the listing brain read for each trade (every trade must have one)
+PALETTE = {
+    "plumber": "navy blue headers with amber gold accents",
+    "electrician": "dark amber headers with pale yellow accents",
+    "hvac": "teal blue headers with cool grey accents",
+    "handyman": "burnt orange headers with light grey accents",
+    "builder": "forest green headers with slate charcoal accents",
+    "painter": "royal indigo headers with soft sky blue accents",
+    "roofing": "crimson red headers with warm cream accents",
+    "landscape": "emerald green headers with earthy olive accents",
+    "car_repair": "slate grey headers with light steel accents",
+    "other": "charcoal headers with neutral grey accents",
+}
+for _key, _text in PALETTE.items():
+    TRADES[_key]["palette"] = _text
 # older project files used these keys; they keep working and show the new name
 LEGACY_TRADES = {"plumb_elec": "plumber", "general": "builder", "painters": "painter"}
 for _old, _new in LEGACY_TRADES.items():
     TRADES[_old] = TRADES[_new]
+# trade names used before this upgrade (kept in browser sessions and older projects) -> the current name
+LEGACY_LABELS = {
+    "Plumbers & Electricians": "Plumber",
+    "HVAC & AC Repair Technicians": "HVAC / AC Repair",
+    "General Contractors & Builders": "Builder (general contractor)",
+    "Roofing & Siding Contractors": "Roofing and Siding",
+    "Landscaping & Lawn Care Services": "Landscaping and Lawn Care",
+    "Painters & Drywall Contractors": "Painter",
+    "Handyman & Home Repair Services": "Handyman",
+    "Other trade (neutral)": "Other trade",
+}
+
+
+def current_trade_label(value):
+    """Any stored trade name -> a name in the current list. Unknown values fall back to the first trade."""
+    if value in TRADE_LABELS:
+        return value
+    return LEGACY_LABELS.get(value, TRADE_LABELS[0])
 
 TRADE_LABELS = [v["label"] for k, v in TRADES.items() if k not in LEGACY_TRADES]
 DEFAULT_STYLE = {"phone_font": 13, "phone_row": 30, "phone_min_width": 12, "phone_border": "D1D5DB"}
