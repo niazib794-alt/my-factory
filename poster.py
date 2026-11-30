@@ -23,12 +23,14 @@ import sheets
 
 W, H = 1000, 1500
 HEADLINES = {
-    "plumb_elec": "Track every plumbing and electrical job in one workbook",
+    "plumber": "Track every plumbing job and extra part in one workbook",
+    "electrician": "Track every electrical job and extra part in one workbook",
     "hvac": "Track every AC service call and extra part in one workbook",
-    "general": "Track every build phase and change order in one workbook",
+    "builder": "Track every build phase and change order in one workbook",
+    "car_repair": "Track every repair, extra part and labor hour in one workbook",
     "roofing": "Track every roof job, repair and extra material in one workbook",
     "landscape": "Track every lawn visit, add-on and crew hour in one workbook",
-    "painters": "Track every room, extra patch and labor hour in one workbook",
+    "painter": "Track every room, extra patch and labor hour in one workbook",
     "handyman": "Track every repair, extra task and parts cost in one workbook",
     "other": "Track every job, extra task and cost in one workbook",
 }
@@ -53,7 +55,9 @@ PLATFORM_LINE = "Works in Google Sheets & Excel"
 SAMPLE_TAG = "SAMPLE"
 FOOT_NOTE = "SAMPLE = sample rows, not real figures"
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_FILES = [
+    os.path.join(HERE, "Inter-ExtraBold.otf"),
     os.path.join(FONT_DIR, "Inter-ExtraBold.otf"),
     os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf"),
     "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf",
@@ -63,17 +67,40 @@ FONT_FILES = [
 _FONTS = {}
 
 
+_EMBEDDED = {}
+
+
+def _embedded_font_bytes():
+    if "data" not in _EMBEDDED:
+        data = None
+        try:
+            import base64
+            import font_inter
+            data = base64.b64decode(font_inter.INTER_EXTRABOLD_B64)
+        except Exception:
+            data = None
+        _EMBEDDED["data"] = data
+    return _EMBEDDED["data"]
+
+
 def font(size):
-    """The first heavy font that loads: the bundled Inter (OFL), then system fallbacks."""
+    """The heavy font: first the font built into font_inter.py (text, OFL), then a font file, then a system font."""
     if size not in _FONTS:
         chosen = None
-        for path in FONT_FILES:
-            if os.path.exists(path):
-                try:
-                    chosen = ImageFont.truetype(path, size)
-                    break
-                except Exception:
-                    continue
+        data = _embedded_font_bytes()
+        if data:
+            try:
+                chosen = ImageFont.truetype(io.BytesIO(data), size)
+            except Exception:
+                chosen = None
+        if chosen is None:
+            for path in FONT_FILES:
+                if os.path.exists(path):
+                    try:
+                        chosen = ImageFont.truetype(path, size)
+                        break
+                    except Exception:
+                        continue
         if chosen is None:
             try:
                 chosen = ImageFont.load_default(size=size)
