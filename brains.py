@@ -59,10 +59,11 @@ BANNED_LISTING = re.compile(r"\b(offline|free|guarantee[sd]?|passive income|get 
                             r"medical|gumroad|nurture|overtime|benefits?|union|apprentice\w*|prevent\w*|"
                             r"avoid disputes?|boost\w*|save \d+|\d+\s*(?:%|percent))\b", re.I)
 PROPS = {
-    "plumb_elec": "a plumber with a wrench", "hvac": "an HVAC technician with a gauge set",
-    "general": "a general contractor with a clipboard", "roofing": "a roofer with a safety harness",
-    "landscape": "a landscaper with pruning shears", "painters": "a painter with a paint roller",
-    "handyman": "a handyman with a toolbox", "other": "a tradesperson with a toolbox",
+    "plumber": "a plumber with a wrench", "electrician": "an electrician with a multimeter",
+    "hvac": "an HVAC technician with a gauge set", "handyman": "a handyman with a toolbox",
+    "builder": "a general contractor with a clipboard", "painter": "a painter with a paint roller",
+    "roofing": "a roofer with a safety harness", "landscape": "a landscaper with pruning shears",
+    "car_repair": "a mechanic with a socket set", "other": "a tradesperson with a toolbox",
 }
 SHARED = """You are one brain inside Business Factory 5. The system prepares one product: a spreadsheet workbook for trade businesses, sold as a digital download.
 Owner notes and feedback are simple Urdu. Buyer-facing text is simple English with short sentences, US spelling.
@@ -234,7 +235,7 @@ def normalize_ctx(ctx):
     for k, v in CTX_DEFAULTS.items():
         if k not in ctx:
             ctx[k] = list(v) if isinstance(v, list) else (dict(v) if isinstance(v, dict) else v)
-    ctx["trade"] = ctx.get("trade") or "plumb_elec"
+    ctx["trade"] = ctx.get("trade") or "plumber"
     if ctx["trade"] not in sheets.TRADES:
         ctx["trade"] = "other"
     ctx.setdefault("trade_label", sheets.TRADES[ctx["trade"]]["label"])
@@ -999,17 +1000,39 @@ BUYER_FILES = [
 
 
 def how_to_text(out, prod):
-    """The buyer's how-to file: plain English, built from the guide brain's sections."""
-    secs = (out.get("8") or {}).get("sections") or sanitize_guide({}, prod)["sections"]
+    """The buyer's how-to file, built from the real tab and column definitions. It contains no internal tags."""
+    tabs = sheets.PRODUCT_SHEETS[prod]
     lines = [PRODUCT_TITLES[prod], "", "How to use this download", "", "Files in this download:"]
     lines += [f"  {name}: {desc}" for name, _layout, _locked, desc in BUYER_FILES]
-    lines += ["", "Works in Google Sheets and Microsoft Excel (.xlsx). No macros.",
-              "Use the LOCKED files for everyday work. Use an UNLOCKED file only if you want to change the layout.", ""]
-    for sec in secs:
-        lines += [sec["title"], sec["text"], ""]
-    lines += ["This is a tracking tool. It is not tax, legal or accounting advice."]
-    return "\n".join(lines) + "\n"
-
+    lines += ["  00_HOW_TO_USE.txt: this guide.", "",
+              "Works in Google Sheets and Microsoft Excel (.xlsx). No macros.",
+              "Use the LOCKED files for everyday work. Use an UNLOCKED file only if you want to change the layout.",
+              "", "Tabs in each workbook",
+              "  START HERE: what to do first.",
+              "  Settings: your business name, currency and trade, and the default values.",
+              *[f"  {t}: where you type your job data." for t in tabs],
+              "  Dashboard: totals and warnings, calculated for you.", "",
+              "Colours",
+              "  Yellow cell: type here.",
+              "  Grey cell: calculated for you. Do not type in it.",
+              "  Orange or red cell: something needs your attention. Read the message in the Row check column,",
+              "  or the warning on the Dashboard.", "",
+              "Currency and trade",
+              "  Choose the currency from the list in Settings (USD, GBP, EUR, CAD or AUD). The money headers show the code.",
+              "  Amounts keep their numbers. Nothing is converted.",
+              "  Trade chooses the colour of the headers. It never changes an amount.", "",
+              "Pasting",
+              "  If text is pasted into a number cell, that row shows 'Check numbers' and the totals keep working.", "",
+              "Protection",
+              "  LOCKED files protect the formula cells against accidental changes. This is not security, and there is",
+              "  no password. UNLOCKED files let you change every cell. Make a copy before you type.", "",
+              "Dashboard figures"]
+    for title, items in sheets.dashboard_blocks(prod):
+        lines.append(f"  {title}")
+        for label, _formula, _kind, note in items:
+            lines.append(f"    {label}" + (f": {note}" if note else ""))
+    lines += ["", "Not tax, legal or accounting advice. Check the tax and currency rules for your area.", ""]
+    return "\n".join(lines)
 
 def _zip(files):
     buf = io.BytesIO()
@@ -1028,6 +1051,20 @@ def package_member(zip_bytes, name):
         return None
 
 
+def _verify_buyer_files(buyer, prod):
+    """Stops the package if a workbook has a tab that is not part of the product, or if a LOCKED file is not
+    protected (or an UNLOCKED file is). Nothing is sold with a wrong file."""
+    import io as _io
+    from openpyxl import load_workbook
+    expected = set(sheets.PRODUCT_SHEETS[prod]) | {"START HERE", "Settings", "Dashboard"}
+    for name, _layout, locked, _desc in BUYER_FILES:
+        book = load_workbook(_io.BytesIO(buyer[name]))
+        if set(book.sheetnames) != expected:
+            raise RuntimeError(f"{name}: unexpected tabs {sorted(set(book.sheetnames) ^ expected)}")
+        if any(bool(book[t].protection.sheet) != bool(locked) for t in book.sheetnames):
+            raise RuntimeError(f"{name}: protection does not match the file name")
+
+
 def build_package(ctx, state, version_no):
     """Returns (buyer ZIP, owner ZIP, checksums). The buyer ZIP is the upload: four workbooks and the how-to."""
     ctx = normalize_ctx(ctx)
@@ -1041,6 +1078,7 @@ def build_package(ctx, state, version_no):
     buyer = {name: sheets.build_workbook(prod, cur, biz, layout, protect=locked, **kw)
              for name, layout, locked, _desc in BUYER_FILES}
     buyer["00_HOW_TO_USE.txt"] = how_to_text(out, prod)
+    _verify_buyer_files(buyer, prod)
     manifest = {name: hashlib.sha256(d if isinstance(d, bytes) else d.encode("utf-8")).hexdigest()
                 for name, d in buyer.items()}
     owner = {}
