@@ -303,8 +303,9 @@ tab_make, tab_results, tab_projects, tab_chat, tab_api, tab_log = st.tabs(
 with tab_make:
     st.markdown("#### 1. Product and customer")
     prod_choice = st.selectbox("Product", [AUTO] + list(brains.PRODUCT_TITLES.values()), key="prod_sel")
+    ss["trade_sel"] = sheets.current_trade_label(ss.get("trade_sel", ""))   # a stale name from before the upgrade
     trade_label = st.selectbox("Target customer (choose from the list)", sheets.TRADE_LABELS, key="trade_sel")
-    trade_key = TRADE_KEY_BY_LABEL[trade_label]
+    trade_key = TRADE_KEY_BY_LABEL.get(trade_label, "plumber")
     ss["trade_key"] = trade_key
     tr = sheets.TRADES[trade_key]
     st.markdown(
@@ -549,7 +550,7 @@ with tab_make:
                 st.info("Sent back. Press 'Continue from where it stopped'.")
 
     if ss.get("pkg") and ss.get("pkg_name"):
-        st.markdown("#### Upload package (is buyer ZIP)")
+        st.markdown("#### Upload package (buyer ZIP)")
         st.download_button("📦 Buyer ZIP (upload this)", ss["pkg"], file_name=ss["pkg_name"] + "_BUYER.zip",
                            mime="application/zip", key="dl_zip")
         st.caption("Four workbooks (Google Sheets and Excel, each locked or unlocked) and the how-to file.")
