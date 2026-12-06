@@ -80,8 +80,9 @@ app.py، brains.py، engine.py، sheets.py، store.py، poster.py، requirements
 
 ورژن 9: پوسٹر اور برانڈ
 - برانڈ کا نام ایک جگہ: config.py میں BRAND_NAME۔ ٹریڈ مارک کی جانچ کے بعد نام بدلنے کے لیے صرف یہیں بدلیں۔ اگر Streamlit میں سیکرٹ BRAND_NAME بھی لکھا ہو تو وہ ایپ کے اندر اس سے مقدم رہتا ہے، اس لیے وہ سیکرٹ بھی بدلیں یا حذف کریں۔
-- ہیڈنگ کا فونٹ: fonts/Inter-ExtraBold.otf (کھلا لائسنس OFL، متن fonts/OFL-LICENSE.txt میں)۔ فونٹ نہ ملے تو سسٹم کا فونٹ استعمال ہوتا ہے۔
+- ہیڈنگ کا فونٹ: font_inter.py میں (فونٹ متن کی شکل میں، کیونکہ .otf فائل فون کے اپلوڈ میں نظر نہیں آتی) (کھلا لائسنس OFL، متن OFL-LICENSE.txt میں)۔ فونٹ نہ ملے تو سسٹم کا فونٹ استعمال ہوتا ہے۔
 - packages.txt: سرور پر LibreOffice اور poppler نصب کرتا ہے تاکہ ورک بک کی تصویر اصل سے بنے۔ نصب نہ ہو سکے تو ورک بک کے اصل کالموں سے بنی تصویر چلتی ہے، جس پر SAMPLE لکھا ہوتا ہے۔
 - پوسٹر کی موبائل اسکرین: ایپ میں اختیاری اپلوڈ۔ اپنی Google Sheet کی اسکرین شاٹ دیں تو وہی لگے گی، ورنہ SAMPLE والی تصویر۔ لیپ ٹاپ کی اسکرین ہمیشہ نمونہ قطاروں کے ساتھ ہوتی ہے اور SAMPLE کا لیبل رکھتی ہے۔
 - فون کی فائل میں تاریخ کے کالم کم از کم 16 چوڑے ہیں، تاکہ تاریخ کی جگہ ### نہ آئے۔ پچھلی فون فائلیں دوبارہ بنائیں۔
-- اپلوڈ: ساتوں کے علاوہ fonts فولڈر اور packages.txt بھی شامل کریں۔ تبدیلی کے بعد Streamlit ایپ کو Reboot کریں تاکہ packages.txt نصب ہو۔
+- اپلوڈ: ایک ہی سطح پر 12 فائلیں (کوئی فولڈر نہیں): app.py، brains.py، config.py، engine.py، poster.py، sheets.py، store.py، requirements.txt، packages.txt، README_URDU.txt، font_inter.py، OFL-LICENSE.txt۔ تبدیلی کے بعد Streamlit ایپ کو Reboot کریں تاکہ packages.txt نصب ہو۔
+- GitHub پر پرانا غلط فولڈر (onts/... یا ...) ہو تو اسے حذف کر دیں۔

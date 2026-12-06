@@ -154,6 +154,21 @@ def _shade(rgb, k):
 
 
 def add_sample_rows(xlsx_bytes, module, sheets_mod, rows=4, layout="laptop"):
+    if module in ("job_costing", "bundle"):
+        # Job Costing (jobcosting_v3) uses its own columns: client B, quote D, hours E, rate F, materials H, status S
+        import io as _io
+        from openpyxl import load_workbook as _load
+        _wb = _load(_io.BytesIO(xlsx_bytes))
+        _ws = _wb["Job Costing"]
+        for _i, (_c, _q, _h, _r, _m, _st) in enumerate([("SAMPLE Client A", 350, 3, 45, 40, "Won"),
+                                                       ("SAMPLE Client B", 900, 10, 55, 120, "Quoted"),
+                                                       ("SAMPLE Client C", 150, 1, 45, 15, "Lost")][:rows]):
+            _ws[f"A{4 + _i}"] = f"S-{_i + 1:03d}"
+            _ws[f"B{4 + _i}"], _ws[f"D{4 + _i}"], _ws[f"E{4 + _i}"], _ws[f"F{4 + _i}"] = _c, _q, _h, _r
+            _ws[f"H{4 + _i}"], _ws[f"S{4 + _i}"] = _m, _st
+        _out = _io.BytesIO()
+        _wb.save(_out)
+        return _out.getvalue()
     """Write four rows marked SAMPLE into the input cells of the first data tab (formulas untouched).
     For the picture only, the print area is set to the top of the tab, so the screen shows the header
     and the sample rows and no page margins. The owner's workbook is not changed."""
@@ -163,6 +178,10 @@ def add_sample_rows(xlsx_bytes, module, sheets_mod, rows=4, layout="laptop"):
     wb = load_workbook(io.BytesIO(xlsx_bytes))
     first = sheets_mod.PRODUCT_SHEETS[module][0]
     ws = wb[first]
+    if module == "change_orders":
+        return _sample_extra(xlsx_bytes, rows)
+    if module == "receivables":
+        return _sample_invoice(xlsx_bytes, rows)
     specs = sheets_mod.COLUMNS[first]
     # proportions that suit the frames: a wide laptop view, and a tall phone view of the first columns
     shown_cols = min(len(specs), 8 if layout == "laptop" else 3)
@@ -387,3 +406,41 @@ def make_poster(trade_key, module, trade_label, brand, primary, accent, laptop_p
     status = ("laptop: SAMPLE preview" if laptop_sample else "laptop: uploaded") + "; " + \
              ("phone: SAMPLE preview" if phone_sample else "phone: uploaded screenshot")
     return out.getvalue(), status
+
+
+def _sample_extra(xlsx_bytes, rows=4):
+    import io as _io
+    import datetime as _dt
+    from openpyxl import load_workbook as _load
+    wb = _load(_io.BytesIO(xlsx_bytes))
+    ws = wb["Extra Work Log"]
+    data = [("SAMPLE Client A", 2, 45, 100, 0.2, "Approved", 228, "Partly billed", 100),
+            ("SAMPLE Client B", 1, 60, 50, 0.1, "Waiting for client", None, "Not billed", None),
+            ("SAMPLE Client C", 3, 45, 30, 0.2, "Rejected", None, "Not billed", None)][:rows]
+    for i, (client, hrs, rate, mat, mk, dec, appr, bill, billed) in enumerate(data):
+        r = 4 + i
+        ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"] = f"S-{i + 1:03d}", client, _dt.date.today()
+        ws[f"G{r}"], ws[f"H{r}"], ws[f"I{r}"], ws[f"K{r}"] = hrs, rate, mat, mk
+        ws[f"M{r}"], ws[f"N{r}"], ws[f"P{r}"], ws[f"R{r}"] = dec, appr, bill, billed
+    out = _io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def _sample_invoice(xlsx_bytes, rows=4):
+    import io as _io
+    import datetime as _dt
+    from openpyxl import load_workbook as _load
+    wb = _load(_io.BytesIO(xlsx_bytes))
+    ws = wb["Invoice Tracker"]
+    today = _dt.date.today()
+    data = [("SAMPLE 1001", "SAMPLE Client A", today - _dt.timedelta(days=75), None, 1000, 400),
+            ("SAMPLE 1002", "SAMPLE Client B", today - _dt.timedelta(days=5), today + _dt.timedelta(days=25), 600, 0),
+            ("SAMPLE 1003", "SAMPLE Client C", today - _dt.timedelta(days=10), None, 500, 500)][:rows]
+    for i, (num, client, inv_date, due, amount, paid) in enumerate(data):
+        r = 4 + i
+        ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"] = num, client, inv_date, due
+        ws[f"E{r}"], ws[f"F{r}"] = amount, paid
+    out = _io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

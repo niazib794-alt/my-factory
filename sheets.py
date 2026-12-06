@@ -37,9 +37,9 @@ PRODUCT_NAMES = {
     "bundle": "All-in-One Master Contractor Bundle",
 }
 PRODUCT_SHEETS = {
-    "job_costing": [JOB],
-    "change_orders": [EXTRA],
-    "receivables": [INV],
+    "job_costing": [JOB, "Client Quote", "Change Orders"],
+    "change_orders": [EXTRA, "Change Order Form", "Job Summary"],
+    "receivables": [INV, "Follow-up Log", "Customer Statement"],
     "bundle": [JOB, EXTRA, INV],
 }
 KIND_NAME = {"text": "text", "date": "date", "money": "money", "num": "number", "pct": "percent",
@@ -486,6 +486,9 @@ def _settings_sheet(wb, cur, business, module=""):
 
 
 def dashboard_blocks(module):
+    if module in NICHE_ROUTE:
+        import niches_phase_b as _nb
+        return _nb.dashboard_blocks(NICHE_ROUTE[module])
     """List of (section title, [(label, formula, style kind, note), ...]) for the product."""
     blocks = []
     if module in ("job_costing", "bundle"):
@@ -698,6 +701,19 @@ def build_workbook(module, currency="USD", business=None, layout="laptop", theme
     theme is accepted for old callers and ignored.
     """
     global PROTECT_ON, VALIDATIONS_ON, CONDITIONAL_ON, NAVY, HEAD, BRAND, TRADE, LAYOUT_NOW, STYLE, BIZ_REF
+    if module in NICHE_ROUTE:
+        # the three products on the six-tab base (niches_phase_b, tested in LibreOffice)
+        import niches_phase_b as _nb
+        _label = TRADES.get(trade, TRADES["plumber"])["label"]
+        return _nb.workbook_bytes(NICHE_ROUTE[module], layout="phone" if layout == "phone" else "laptop",
+                                  locked=bool(protect), business=business or BRAND, currency=currency, trade=_label)
+    if module == "job_costing":
+        # Job Costing is built by jobcosting_v3 (six tabs, tested in LibreOffice)
+        import jobcosting_v3 as _v3
+        _label = TRADES.get(trade, TRADES["plumber"])["label"]
+        return _v3.workbook_bytes(layout="phone" if layout == "phone" else "laptop", locked=bool(protect),
+                                  business=business or BRAND, currency=currency, trade=_label,
+                                  start_lines=None)   # brain start text is not used: it can claim features the workbook lacks
     global PHONE_BORDER, ACCENT_FILL, ACCENT_FONT, DASH_TAB, OVERRIDE_TEXT
     if module not in PRODUCT_SHEETS:
         raise ValueError(f"unknown product: {module}")
@@ -1023,3 +1039,59 @@ def _fix_product_settings(wb, module, cur):
 
 
 _harden()
+
+
+# Column tables for the two tabs added to Job Costing (used by the checks and the poster); the old Job Costing
+# table above stays as it is, because the bundle still uses it.
+COLUMNS["Client Quote"] = [
+    ("Work or item", "text", 26, None, None),
+    ("Quantity", "num", 12, None, None),
+    ("Unit price", "money", 14, None, None),
+    ("Line total", "c_money", 14, '=IF(A{r}="","",IF(OR(AND(B{r}<>"",NOT(ISNUMBER(B{r}))),AND(C{r}<>"",NOT(ISNUMBER(C{r})))),"Check numbers",N(B{r})*N(C{r})))', None),
+]
+COLUMNS["Change Orders"] = [
+    ("Change ID", "text", 11, None, None), ("Job / Client (required)", "text", 22, None, None),
+    ("Date requested", "date", 13, None, None), ("Requested by", "text", 14, None, None),
+    ("Extra work description", "text", 26, None, None), ("Reason / scope change", "text", 20, None, None),
+    ("Labor hours", "num", 11, None, None), ("Labor rate per hour", "money", 12, None, None),
+    ("Materials", "money", 12, None, None), ("Other cost", "money", 12, None, None),
+    ("Markup %", "pct", 10, None, None), ("Proposed charge", "c_money", 14, None, None),
+    ("Client decision", "list", 16, None, None), ("Approved amount", "money", 14, None, None),
+    ("Date approved", "date", 13, None, None), ("Billing", "list", 14, None, None),
+    ("Notes", "text", 22, None, None), ("Amount billed", "money", 14, None, None),
+    ("Date billed", "date", 13, None, None), ("Still to bill", "c_money", 14, None, None),
+    ("Row check", "c_text", 26, None, None), ("Days to decide", "c_int", 12, None, None),
+    ("Days waiting", "c_int", 12, None, None),
+]
+
+
+# ---- the three niches on the six-tab base (Phase B) and Job Costing (Phase 1): tables used by headers, checks and the poster
+NICHE_ROUTE = {"change_orders": "extra_work", "receivables": "invoice", "bundle": "bundle"}
+import jobcosting_v3 as _jv3  # noqa: E402
+import niches_phase_b as _nb  # noqa: E402
+
+
+def _factory_spec(cols):
+    out = []
+    for head, kind, pw, lw, tpl in cols:
+        if tpl:
+            spec_kind = {"money": "c_money", "pct": "c_pct", "days": "c_days"}.get(kind, "c_text")
+        else:
+            spec_kind = {"days": "c_int", "list": "text"}.get(kind, kind)
+        out.append((head, spec_kind, max(pw, _word_width(head)), tpl, None))
+    return out
+
+
+COLUMNS[JOB] = _factory_spec(_jv3.JOB_COLS)
+COLUMNS[EXTRA] = _factory_spec(_nb.ewl_cols(_nb.ADDR["extra_work"]))
+COLUMNS[INV] = _factory_spec(_nb.inv_cols(_nb.ADDR["invoice"]))
+COLUMNS["Follow-up Log"] = _factory_spec(_nb.FUL_COLS)
+COLUMNS["Change Order Form"] = list(COLUMNS["Client Quote"])
+COLUMNS["Job Summary"] = [
+    ("Job name", "text", 26, None, None), ("Requests", "c_int", 12, None, None),
+    ("Waiting for client", "c_int", 14, None, None), ("Approved amount", "c_money", 14, None, None),
+    ("Billed so far", "c_money", 14, None, None), ("Still to bill", "c_money", 14, None, None)]
+COLUMNS["Customer Statement"] = [
+    ("Client name", "text", 26, None, None), ("Invoices", "c_int", 12, None, None),
+    ("Invoiced", "c_money", 14, None, None), ("Paid", "c_money", 14, None, None),
+    ("Balance", "c_money", 14, None, None), ("Overdue balance", "c_money", 14, None, None)]

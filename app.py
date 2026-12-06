@@ -306,6 +306,9 @@ with tab_make:
     ss["trade_sel"] = sheets.current_trade_label(ss.get("trade_sel", ""))   # a stale name from before the upgrade
     trade_label = st.selectbox("Target customer (choose from the list)", sheets.TRADE_LABELS, key="trade_sel")
     trade_key = TRADE_KEY_BY_LABEL.get(trade_label, "plumber")
+    st.caption("Optional, for the pin's discount line. Leave both at 0 for no discount line.")
+    st.number_input("Your price now", min_value=0.0, value=0.0, step=1.0, key="price_now")
+    st.number_input("Earlier price, only if it was really charged (0 = none)", min_value=0.0, value=0.0, step=1.0, key="price_before")
     ss["trade_key"] = trade_key
     tr = sheets.TRADES[trade_key]
     st.markdown(
@@ -410,7 +413,7 @@ with tab_make:
                 if state.get("product_fixed") else "one of the four products (the brain chooses)",
                 "trade": state.get("trade", trade_key), "trade_label": sheets.TRADES[state.get("trade", trade_key)]["label"],
                 "brand": brand, "business": brand, "currency": currency, "market": market,
-                "audience": trade_label, "research_text": inp.get("pasted", ""), "source": inp.get("source", ""),
+                "audience": trade_label, "price_now": (ss.get("price_now") or None), "price_before": (ss.get("price_before") or None), "research_text": inp.get("pasted", ""), "source": inp.get("source", ""),
                 "research_passes": inp.get("passes", passes), "use_web": inp.get("use_web", False),
                 "tavily_key": tav_key, "tavily_keys": tav_keys, "shot_note": f"{len(imgs)} attached (layout only)" if imgs else "none",
                 "images": imgs, "complaints": complaints, "prev": prev,
@@ -506,7 +509,7 @@ with tab_make:
                                             type=["png", "jpg", "jpeg"], key="phone_shot_up")
                 if st.button("Approve and save this product", type="primary", key="btn_approve"):
                     version_no = len(proj["versions"]) + 1
-                    ctx_pkg = {"currency": currency, "business": brand, "brand": brand, "trade": state.get("trade", trade_key), "style": state.get("style") or sheets.refine_style(store.last_style(proj))[0], "style_changes": state.get("style_changes", []), "phone_shot": (phone_up.getvalue() if phone_up else None)}
+                    ctx_pkg = {"currency": currency, "business": brand, "brand": brand, "price_now": (ss.get("price_now") or None), "price_before": (ss.get("price_before") or None), "trade": state.get("trade", trade_key), "style": state.get("style") or sheets.refine_style(store.last_style(proj))[0], "style_changes": state.get("style_changes", []), "phone_shot": (phone_up.getvalue() if phone_up else None)}
                     zip_bytes, owner_bytes, manifest = brains.build_package(ctx_pkg, state, version_no)
                     types = sorted({c["type"] for c in plan["changes"]})
                     proj["versions"].append({

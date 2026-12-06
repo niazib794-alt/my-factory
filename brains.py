@@ -1027,7 +1027,9 @@ def how_to_text(out, prod):
               "  LOCKED files protect the formula cells against accidental changes. This is not security, and there is",
               "  no password. UNLOCKED files let you change every cell. Make a copy before you type.", "",
               "Dashboard figures"]
-    for title, items in sheets.dashboard_blocks(prod):
+    import jobcosting_v3 as _v3guide
+    _blocks = _v3guide.dashboard_blocks() if prod == "job_costing" else sheets.dashboard_blocks(prod)
+    for title, items in _blocks:
         lines.append(f"  {title}")
         for label, _formula, _kind, note in items:
             lines.append(f"    {label}" + (f": {note}" if note else ""))
@@ -1065,6 +1067,19 @@ def _verify_buyer_files(buyer, prod):
             raise RuntimeError(f"{name}: protection does not match the file name")
 
 
+NICHE_OF = {"job_costing": "job_costing", "change_orders": "extra_work", "receivables": "invoices", "bundle": "bundle"}
+
+
+def _pin_copy_for(prod, trade, price_now, price_before):
+    """Pin copy from pin_copy.py: the niche and trade heading, the sub-heading, the badge and the discount callout.
+    The callout appears only when the owner entered a price; a 'was' price is used only when it is real."""
+    import pin_copy
+    h = pin_copy.headings(NICHE_OF.get(prod, "bundle"), trade)
+    callout = pin_copy.discount_callout(price_now, price_before) if price_now else None
+    badges = ([callout] if callout else []) + poster.BADGES.get(prod, poster.BADGES["bundle"])
+    return {"headline": h["headline_a"], "tagline": h["sub"], "badges": badges[:3], "cta": h["badge"], "callout": callout}
+
+
 def build_package(ctx, state, version_no):
     """Returns (buyer ZIP, owner ZIP, checksums). The buyer ZIP is the upload: four workbooks and the how-to."""
     ctx = normalize_ctx(ctx)
@@ -1090,8 +1105,9 @@ def build_package(ctx, state, version_no):
         uploaded = ctx.get("phone_shot")
         phone_png = uploaded or poster.screen_or_table(
             poster.add_sample_rows(phone_book, prod, sheets, layout="phone"), prod, "phone")
-        pdata = out.get("9", {}).get("poster") or {}
-        headline = pdata.get("headline") or poster.HEADLINES.get(trade, poster.HEADLINES["other"])
+        pc = _pin_copy_for(prod, trade, ctx.get("price_now"), ctx.get("price_before"))
+        pdata = {"headline": pc["headline"], "tagline": pc["tagline"], "badges": pc["badges"], "cta": pc["cta"]}
+        headline = pc["headline"]
         png, poster_status = poster.make_poster(trade, prod, ctx["trade_label"], brand,
                                                 sheets.TRADES[trade]["primary"], sheets.TRADES[trade]["accent"],
                                                 laptop_png, phone_png, laptop_sample=True,

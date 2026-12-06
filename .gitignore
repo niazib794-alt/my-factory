@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+bf5_data/
+gripco_data/
+*.tmp

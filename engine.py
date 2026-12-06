@@ -26,6 +26,7 @@ SLOT_DEFS = [
     {"id": "openrouter", "label": "OpenRouter 1", "kind": "openai", "base": "https://openrouter.ai/api/v1", "default": []},
     {"id": "openrouter2", "label": "OpenRouter 2", "kind": "openai", "base": "https://openrouter.ai/api/v1", "default": []},
     {"id": "cohere", "label": "Cohere", "kind": "openai", "base": "https://api.cohere.ai/compatibility/v1", "default": ["Research"]},
+    {"id": "mistral", "label": "Mistral", "kind": "openai", "base": "https://api.mistral.ai/v1", "default": []},
     {"id": "cus1", "label": "Custom AI 1", "kind": "openai", "base": "", "default": ["Chat", "Decide"]},
     {"id": "cus2", "label": "Custom AI 2", "kind": "openai", "base": "", "default": []},
     {"id": "cus3", "label": "Custom AI 3", "kind": "openai", "base": "", "default": []},
@@ -275,6 +276,7 @@ SLOT_SECRETS = {
     "groq": ["GROQ_KEY", "GROQ_KEY_1"], "groq2": ["GROQ_KEY_2", "GROQ_2_KEY"],
     "openrouter": ["OPENROUTER_KEY", "OPENROUTER_KEY_1"], "openrouter2": ["OPENROUTER_KEY_2", "OPENROUTER_2_KEY"],
     "cohere": ["COHERE_KEY", "COHERE_API_KEY", "COHERE_KEY_1"],
+    "mistral": ["MISTRAL_KEY", "MISTRAL_API_KEY", "MISTRAL_KEY_1"],
 }
 SLOT_SECRETS.update({f"cus{n}": [f"CUSTOM{n}_KEY"] for n in range(1, 7)})
 SLOT_MODEL_SECRETS = {
@@ -282,11 +284,12 @@ SLOT_MODEL_SECRETS = {
     "groq": ["GROQ_MODEL"], "groq2": ["GROQ_MODEL_2", "GROQ_MODEL"],
     "openrouter": ["OPENROUTER_MODEL"], "openrouter2": ["OPENROUTER_MODEL_2"],
     "cohere": ["COHERE_MODEL"],
+    "mistral": ["MISTRAL_MODEL"],
 }
 SLOT_MODEL_SECRETS.update({f"cus{n}": [f"CUSTOM{n}_MODEL"] for n in range(1, 7)})
 SLOT_BASE_SECRETS = {"cohere": ["COHERE_BASE"], }
 SLOT_BASE_SECRETS.update({f"cus{n}": [f"CUSTOM{n}_BASE"] for n in range(1, 7)})
-MODEL_DEFAULT.update({"groq2": "llama-3.3-70b-versatile", "cohere": "command-r-plus-08-2024"})
+MODEL_DEFAULT.update({"groq2": "llama-3.3-70b-versatile", "cohere": "command-r-plus-08-2024", "mistral": "mistral-small-latest"})
 
 
 # ---------------- key discovery from the secret names (version 6.2)
@@ -325,6 +328,11 @@ def assign_keys(values):
         cohere = [custom_keys[n] for n in range(1, 7) if "cohere" in customs[n] and custom_keys[n]]
     if cohere:
         out["cohere"] = cohere[0]
+    mistral = pool_secrets(values, "MISTRAL")
+    if not mistral:
+        mistral = [custom_keys[n] for n in range(1, 7) if "mistral" in customs[n] and custom_keys[n]]
+    if mistral:
+        out["mistral"] = mistral[0]
     taken = set(out.values())
     for n in range(1, 7):
         if custom_keys[n] and custom_keys[n] not in taken:
