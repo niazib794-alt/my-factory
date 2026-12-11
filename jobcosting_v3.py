@@ -16,7 +16,7 @@ from openpyxl.worksheet.protection import SheetProtection
 from openpyxl.workbook.properties import CalcProperties
 
 BRAND = "Gripco"
-GREEN = "166534"
+GREEN = "1E3A8A"
 FONT = "Arial"
 FIRST, LAST = 4, 303
 MONEY = "#,##0.00"
@@ -151,7 +151,7 @@ def _header_cells(ws, row, cols, trade_last, layout="laptop"):
     for i, (head, kind, _pw, _lw, _f) in enumerate(cols, 1):
         cell = ws.cell(row=row, column=i)
         cell.value = money_header(head) if kind == "money" else head
-        cell.font = Font(name=FONT, bold=True, size=11 if layout == "phone" else 10, color="FFFFFF")
+        cell.font = Font(name=FONT, bold=True, size=12, color="FFFFFF")
         cell.fill = solid(GREEN)
         cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
         cell.border = BOX
@@ -380,7 +380,7 @@ def build_change_orders(wb, layout):
     _data_block(ws, CO_COLS, layout)
     _validations(ws, CO_COLS, {"Client decision": CO_DECISION, "Billing": CO_BILLING})
     for r in range(FIRST, LAST + 1):
-        ws[f"P{r}"] = "Not billed"
+        ws[f"P{r}"] = f'=IF(B{r}="","","Not billed")'
     ws.conditional_formatting.add(f"N{FIRST}:N{LAST}", FormulaRule(formula=[f'AND($M{FIRST}="Approved",$N{FIRST}="")'], fill=AMBER))
     ws.conditional_formatting.add(f"U{FIRST}:U{LAST}", FormulaRule(formula=[f'AND($U{FIRST}<>"",$U{FIRST}<>"OK")'], fill=ORANGE))
     ws.conditional_formatting.add(f"R{FIRST}:R{LAST}", FormulaRule(formula=[f"AND(ISNUMBER($R{FIRST}),ISNUMBER($N{FIRST}),$R{FIRST}>$N{FIRST})"], fill=RED))
@@ -400,11 +400,17 @@ def build_dashboard(wb, layout="laptop"):
     sections = [
         ("JOB COSTING", None, None, None),
         ("Jobs entered", f'=COUNTA({j("B")})', "0", "Rows with a Client / Job"),
-        ("Jobs won", f'=COUNTIFS({j("S")},"Won",{j("B")},"<>")', "0", ""),
+        ("Jobs won", f'=COUNTIFS({j("S")},"Won",{j("B")},"<>")+COUNTIFS({j("S")},"Completed",{j("B")},"<>")', "0", ""),
         ("Total quoted revenue", f'=SUMIFS({j("D")},{j("B")},"<>")', MONEY, ""),
         ("Total direct cost", f'=SUM({j("M")})', MONEY, ""),
         ("Total cost including overhead", f'=SUM({j("P")})', MONEY, ""),
         ("Total profit", f'=SUM({j("Q")})', MONEY, ""),
+        ("Total profit incl. approved change orders",
+         "=SUM('Job Costing'!$Q$4:$Q$303)+SUMIFS('Change Orders'!$N$4:$N$303,'Change Orders'!$M$4:$M$303,\"Approved\")"
+         "-SUMPRODUCT(--('Change Orders'!$M$4:$M$303=\"Approved\"),'Change Orders'!$G$4:$G$303,'Change Orders'!$H$4:$H$303)"
+         "-SUMIFS('Change Orders'!$I$4:$I$303,'Change Orders'!$M$4:$M$303,\"Approved\")"
+         "-SUMIFS('Change Orders'!$J$4:$J$303,'Change Orders'!$M$4:$M$303,\"Approved\")", MONEY,
+         "Job profit plus approved change orders, minus what those change orders cost"),
         ("Overall profit margin", f'=IF(SUMIFS({j("D")},{j("Q")},"<>Check numbers")=0,"",SUM({j("Q")})/SUMIFS({j("D")},{j("Q")},"<>Check numbers"))', PCT, "Only jobs whose profit can be calculated"),
         ("Jobs with a loss", f'=COUNTIFS({j("Q")},"<0")', "0", "Look at these first"),
         ("Jobs below target margin", f'=COUNTIFS({j("R")},"<"&{TARGET_REF},{j("R")},"<>",{j("B")},"<>")', "0", "Target is set in Settings"),
@@ -454,7 +460,7 @@ def dashboard_blocks():
     return [
         ("JOB COSTING", [("Jobs entered", "", "", "Rows with a Client / Job"), ("Jobs won", "", "", ""),
                          ("Total quoted revenue", "", "", ""), ("Total direct cost", "", "", ""),
-                         ("Total cost including overhead", "", "", ""), ("Total profit", "", "", ""),
+                         ("Total cost including overhead", "", "", ""), ("Total profit", "", "", ""), ("Total profit incl. approved change orders", "", "", ""),
                          ("Overall profit margin", "", "", "Only jobs whose profit can be calculated"),
                          ("Jobs with a loss", "", "", "Look at these first"),
                          ("Jobs below target margin", "", "", "Target is set in Settings"),
@@ -525,8 +531,14 @@ def build(layout="phone", locked=True, business=BRAND, currency="USD", trade=DEF
     wb = Workbook()
     build_start(wb, layout, start_lines)
     build_settings(wb, business)
+    _s7 = wb["Settings"]["B7"]
+    _s7.fill = solid("FFF2CC")
+    _s7.font = Font(name=FONT, size=12)
+    _s7.protection = Protection(locked=False)
     build_job(wb, layout)
     build_quote(wb, layout)
+    for _c in "ABCD":
+        wb["Client Quote"][f"{_c}42"].border = Border(left=SIDE, right=SIDE, bottom=SIDE, top=Side(style="thick", color="1E3A8A"))
     build_change_orders(wb, layout)
     build_dashboard(wb, layout)
     wb["Settings"]["B5"] = currency
@@ -535,6 +547,20 @@ def build(layout="phone", locked=True, business=BRAND, currency="USD", trade=DEF
         ws.sheet_view.showGridLines = layout != "phone"
         ws.protection.sheet = locked
     wb.calculation = CalcProperties(fullCalcOnLoad=True)
+    from openpyxl.worksheet.properties import PageSetupProperties as _PSP
+    for _name, _area in (("Job Costing", f"A1:{L(len(JOB_COLS))}303"), ("Client Quote", "A1:D45"),
+                         ("Change Orders", f"A1:{L(len(CO_COLS))}303"), ("Dashboard", f"A1:C{wb['Dashboard'].max_row}")):
+        _ws = wb[_name]
+        _ws.print_area = _area
+        _ws.print_title_rows = "3:3"
+        _ws.page_setup.fitToWidth = 1
+        _ws.page_setup.fitToHeight = 0
+        _ws.sheet_properties.pageSetUpPr = _PSP(fitToPage=True)
+    if not locked:
+        for _ws in wb.worksheets:
+            for _row in _ws.iter_rows():
+                for _c in _row:
+                    _c.protection = Protection(locked=False)
     return wb
 
 
