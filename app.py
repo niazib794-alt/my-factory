@@ -609,6 +609,8 @@ with tab_projects:
     st.subheader("Saved projects")
     st.caption("Every project keeps all its approved versions. Nothing is deleted.")
     st.button("New project", on_click=cb_new, key="btn_new")
+    for _c in store.CORRUPT_FILES:
+        st.warning(f"A saved project file was damaged and kept as {_c['backup']}. Other projects are not affected.")
     saved = store.list_projects()
     if not saved:
         st.info("No saved projects yet.")

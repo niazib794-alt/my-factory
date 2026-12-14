@@ -168,6 +168,9 @@ def add_sample_rows(xlsx_bytes, module, sheets_mod, rows=4, layout="laptop"):
             _ws[f"H{4 + _i}"], _ws[f"S{4 + _i}"] = _m, _st
         _out = _io.BytesIO()
         _wb.save(_out)
+        if module == "bundle":
+            # the bundle also has an Extra Work Log and an Invoice Tracker: fill those too
+            return _sample_invoice(_sample_extra(_out.getvalue(), rows), rows)
         return _out.getvalue()
     """Write four rows marked SAMPLE into the input cells of the first data tab (formulas untouched).
     For the picture only, the print area is set to the top of the tab, so the screen shows the header

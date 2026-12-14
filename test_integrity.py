@@ -1,0 +1,168 @@
+"""Integrity checks: formulas, locking, the Charts sheet, bundle sample rows and the project store.
+LibreOffice is used for the recalculation checks; if it is missing, those checks are SKIPPED (never counted as passed)."""
+import io, json, os, re, shutil, subprocess, sys, tempfile, unittest, warnings, zipfile
+from datetime import date, timedelta
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.environ.setdefault("GRIPCO_DATA", tempfile.mkdtemp())
+import jobcosting_v3 as J  # noqa: E402
+import sheets  # noqa: E402
+import store  # noqa: E402
+import poster  # noqa: E402
+from openpyxl import load_workbook  # noqa: E402
+
+HAS = shutil.which("soffice") is not None
+if not HAS:
+    warnings.warn("LibreOffice not found: recalculation checks are SKIPPED, not passed")
+YELLOW_RGB = "FFF2CC"
+PRODUCTS = ("job_costing", "change_orders", "receivables", "bundle")
+
+
+def wb_for(prod, layout, locked):
+    if prod == "job_costing":
+        data = J.workbook_bytes(layout=layout, locked=locked)
+    else:
+        data = sheets.build_workbook(prod, "USD", "Gripco", layout, protect=locked, trade="plumber", brand="Gripco")
+    return load_workbook(io.BytesIO(data))
+
+
+def is_yellow(c):
+    return (c.fill is not None and c.fill.fgColor is not None and str(c.fill.fgColor.rgb or "").upper().endswith(YELLOW_RGB))
+
+
+class Formulas(unittest.TestCase):
+    def test_dashboard_figures_are_formulas_not_typed_numbers(self):
+        for prod in PRODUCTS:
+            for layout in ("phone", "laptop"):
+                ws = wb_for(prod, layout, True)[sheets.DASH if hasattr(sheets, "DASH") else "Dashboard"]
+                for r in range(1, ws.max_row + 1):
+                    if ws[f"A{r}"].value and ws[f"B{r}"].value is not None:
+                        self.assertTrue(str(ws[f"B{r}"].value).startswith("="), (prod, layout, ws[f"A{r}"].value))
+
+    def test_locked_edition_locks_formulas_and_opens_yellow_inputs(self):
+        for prod in PRODUCTS:
+            for layout in ("phone", "laptop"):
+                wb = wb_for(prod, layout, True)
+                for ws in wb.worksheets:
+                    for row in ws.iter_rows():
+                        for c in row:
+                            if c.value is None:
+                                continue
+                            if is_yellow(c):
+                                self.assertFalse(c.protection.locked, (prod, layout, ws.title, c.coordinate))
+                            elif isinstance(c.value, str) and c.value.startswith("="):
+                                self.assertTrue(c.protection.locked, (prod, layout, ws.title, c.coordinate))
+
+    def test_unlocked_edition_unlocks_every_cell(self):
+        for prod in PRODUCTS:
+            wb = wb_for(prod, "phone", False)
+            bad = [(ws.title, c.coordinate) for ws in wb.worksheets for row in ws.iter_rows() for c in row
+                   if c.value is not None and c.protection.locked]
+            self.assertEqual(bad[:5], [], prod)
+
+    def test_every_locked_sheet_is_protected(self):
+        for prod in PRODUCTS:
+            wb = wb_for(prod, "laptop", True)
+            self.assertTrue(all(ws.protection.sheet for ws in wb.worksheets), prod)
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        store.PROJECTS = self.dir
+        store.CORRUPT_FILES.clear()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_damaged_file_is_kept_and_listing_continues(self):
+        good = {"schema": store.SCHEMA, "id": "abc123def456", "name": "Good", "versions": []}
+        open(os.path.join(self.dir, "abc123def456.json"), "w").write(json.dumps(good))
+        open(os.path.join(self.dir, "bad.json"), "w").write("{not json")
+        self.assertEqual([row[2] for row in store.list_projects()], ["Good"])
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "bad.json.corrupt")))
+        self.assertEqual(store.CORRUPT_FILES[0]["file"], "bad.json")
+
+    def test_impossible_counts_are_refused(self):
+        p = {"versions": [{"v": 1}], "results": []}
+        with self.assertRaises(ValueError):
+            store.add_result(p, 1, "2026-12-01", "10", "0", "20", "0")      # clicks above views
+        with self.assertRaises(ValueError):
+            store.add_result(p, 1, "2026-12-01", "100", "0", "5", "9")      # sales above clicks
+        store.add_result(p, 1, "2026-12-01", "100", "0", "20", "3")         # a sensible row is fine
+
+    def test_import_refuses_bad_structure(self):
+        raw = json.dumps({"schema": store.SCHEMA, "name": "x", "versions": [{"v": "one"}]}).encode()
+        with self.assertRaises(ValueError):
+            store.import_bytes(raw)
+
+    def test_snapshot_keys_match_what_the_app_writes(self):
+        snap = {"audience": "a", "market": "United States", "currency": "USD", "brand": "Gripco"}
+        self.assertEqual(store.snapshot_differences(snap, {**snap, "market": "UK"}), ["market"])
+
+
+class Poster(unittest.TestCase):
+    def test_bundle_sample_rows_fill_all_three_working_tabs(self):
+        data = sheets.build_workbook("bundle", "USD", "Gripco", "laptop", protect=False, trade="plumber", brand="Gripco")
+        out = poster.add_sample_rows(data, "bundle", sheets, rows=3)
+        wb = load_workbook(io.BytesIO(out))
+        self.assertTrue(wb["Job Costing"]["B4"].value)
+        self.assertTrue(wb["Extra Work Log"]["B4"].value)
+        self.assertTrue(wb["Invoice Tracker"]["B4"].value)
+
+
+@unittest.skipUnless(HAS, "LibreOffice not installed")
+class ChartsMatchDashboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        wb = load_workbook(io.BytesIO(J.workbook_bytes(layout="laptop", locked=False)))
+        j = wb["Job Costing"]
+        for col, v in zip("ABDEFHS", ["J-1", "Job A", 350, 3, 45, 40, "Won"]):
+            j[f"{col}4"] = v
+        c = wb["Change Orders"]
+        for col, v in {"B": "Job A", "C": date(2026, 12, 1), "G": 2, "H": 45, "I": 100, "M": "Approved", "N": 228, "R": 100}.items():
+            c[f"{col}4"] = v
+        cls.dir = tempfile.mkdtemp()
+        src = os.path.join(cls.dir, "sample.xlsx")
+        b = io.BytesIO(); wb.save(b); open(src, "wb").write(b.getvalue())
+        subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", os.path.join(cls.dir, "out"), src],
+                       capture_output=True, timeout=900, check=True)
+        cls.r = load_workbook(os.path.join(cls.dir, "out", "sample.xlsx"), data_only=True)
+        cls.locked = J.workbook_bytes(layout="laptop", locked=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def dash(self, label):
+        ws = self.r["Dashboard"]
+        for r in range(1, ws.max_row + 1):
+            if ws[f"A{r}"].value == label:
+                return ws[f"B{r}"].value
+        raise KeyError(label)
+
+    def test_chart_values_equal_the_dashboard_figures(self):
+        ch = self.r["Charts"]
+        self.assertAlmostEqual(ch["B4"].value, self.dash("Total cost including overhead"), places=2)
+        self.assertAlmostEqual(ch["C4"].value, self.dash("Total profit"), places=2)
+        self.assertAlmostEqual(ch["C5"].value, self.dash("Approved amount") - ch["B5"].value, places=2)
+        self.assertAlmostEqual(ch["B5"].value, 190, places=2)   # 2 h x 45 + 100 materials
+
+    def test_chart_is_one_stacked_column_chart_linked_to_the_charts_cells(self):
+        z = zipfile.ZipFile(io.BytesIO(self.locked))
+        xml = z.read("xl/charts/chart1.xml").decode("utf-8", "ignore")
+        self.assertEqual(re.findall(r'barDir val="(\w+)"', xml), ["col"])
+        self.assertEqual(re.findall(r'grouping val="(\w+)"', xml), ["stacked"])
+        self.assertIn("'Charts'!$B$4:$B$5", xml)
+        self.assertIn("'Charts'!$C$4:$C$5", xml)
+        self.assertEqual(sorted(set(re.findall(r'srgbClr val="([0-9A-Fa-f]{6})"', xml))), ["1E3A8A", "F59E0B"])
+        self.assertEqual([n for n in z.namelist() if "vba" in n.lower()], [])
+
+    def test_no_error_cells_after_recalculation(self):
+        errs = [f"{ws.title}!{c.coordinate}" for ws in self.r.worksheets for row in ws.iter_rows() for c in row
+                if isinstance(c.value, str) and c.value.startswith(("#", "Err:"))]
+        self.assertEqual(errs, [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

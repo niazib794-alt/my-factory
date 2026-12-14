@@ -6,6 +6,7 @@ Every approval writes a backup file. Files are written atomically (temp file, th
 """
 import hashlib
 import json
+import shutil
 import re
 import math
 import os
@@ -44,11 +45,24 @@ def write_json(path, obj):
     os.replace(tmp, path)
 
 
+CORRUPT_FILES = []  # damaged files found while reading; the app shows a warning for each
+
+
 def read_json(path, default):
+    """Read a JSON file. A damaged file is kept as <file>.corrupt and recorded in CORRUPT_FILES; default is returned."""
+    if not os.path.exists(path):
+        return default
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except (OSError, ValueError) as e:
+        bak = path + ".corrupt"
+        try:
+            shutil.copy2(path, bak)
+            backup = os.path.basename(bak)
+        except OSError:
+            backup = "(backup failed)"
+        CORRUPT_FILES.append({"file": os.path.basename(path), "backup": backup, "error": str(e)[:120]})
         return default
 
 
@@ -87,8 +101,9 @@ def list_projects():
         if not fn.endswith(".json"):
             continue
         d = read_json(os.path.join(PROJECTS, fn), None)
-        if isinstance(d, dict) and d.get("schema") == SCHEMA:
-            out.append((d.get("updated", ""), d["id"], d.get("name", "?"), len(d.get("versions", []))))
+        if isinstance(d, dict) and d.get("schema") == SCHEMA and isinstance(d.get("id"), str):
+            versions = d.get("versions") if isinstance(d.get("versions"), list) else []
+            out.append((d.get("updated", ""), d["id"], d.get("name", "?"), len(versions)))
     return sorted(out, reverse=True)
 
 
@@ -116,6 +131,15 @@ def import_bytes(raw):
             raise ValueError(f"'{key}' must be a list")
     if any(not isinstance(v, dict) for v in d.get("versions", [])):
         raise ValueError("every version must be an object")
+    if not isinstance(d.get("versions"), list):
+        raise ValueError("project file has no versions list")
+    for ver in d["versions"]:
+        if not isinstance(ver.get("v"), int):
+            raise ValueError("every version needs a whole-number 'v'")
+        for r in ver.get("results", []) or []:
+            if not isinstance(r, dict):
+                raise ValueError("every result must be an object")
+            check_counts(*[r.get(k, 0) for k in ("views", "saves", "clicks", "sales")])
     if not VALID_ID.match(str(d.get("id", ""))):
         d["id"] = new_id()
     d["name"] = str(d.get("name", "Imported project"))[:120]
@@ -156,6 +180,20 @@ def last_versions(p, n=7):
 
 
 # ---------------- results (the owner's own numbers)
+def check_counts(views, saves, clicks, sales):
+    """Whole, non-negative numbers, and no impossible combination (clicks above views, sales above clicks)."""
+    try:
+        v, s, c, sa = (int(x) for x in (views, saves, clicks, sales))
+    except (TypeError, ValueError):
+        raise ValueError("results must be whole numbers")
+    if min(v, s, c, sa) < 0:
+        raise ValueError("numbers cannot be negative")
+    if c > v:
+        raise ValueError("clicks cannot be more than views. Check the numbers.")
+    if sa > c:
+        raise ValueError("sales cannot be more than clicks. Check the numbers.")
+
+
 def add_result(p, version_no, date, views, saves, clicks, sales):
     vals = []
     for x in (views, saves, clicks, sales):
@@ -170,6 +208,7 @@ def add_result(p, version_no, date, views, saves, clicks, sales):
         if f < 0:
             raise ValueError("numbers cannot be negative")
         vals.append(int(f))
+    check_counts(*vals)
     ver = next((v for v in p["versions"] if v["v"] == version_no), None)
     if ver is None:
         raise ValueError("version not found")

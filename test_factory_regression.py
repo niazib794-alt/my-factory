@@ -109,7 +109,7 @@ class Workbooks(unittest.TestCase):
         data = sheets.build_workbook("job_costing", "USD", "Gripco", "phone", protect=True, trade="plumber",
                                      brand="Gripco", text={"start_lines": ["Use this workbook to log extra work and client approvals."]})
         wb = load_workbook(io.BytesIO(data))
-        self.assertEqual(len(wb.sheetnames), 6)
+        self.assertEqual(len(wb.sheetnames), 7)   # six tabs plus Charts
         text = " ".join(str(c.value) for row in wb["START HERE"].iter_rows() for c in row if c.value)
         self.assertNotIn("log extra work and client approvals", text.lower())   # the stray sentence seen in the screenshots
 
@@ -119,10 +119,10 @@ class Workbooks(unittest.TestCase):
         total = sum(d.column_dimensions[c].width for c in "ABC")
         self.assertLessEqual(total, 80)
 
-    def test_every_product_has_six_tabs(self):
-        """Phase B is connected: Extra Work, Invoice, Bundle and Job Costing each have six tabs."""
+    def test_every_product_tab_count(self):
+        """Job Costing has seven tabs (Charts was added); Extra Work, Invoice and Bundle have six."""
         for prod in ("job_costing", "change_orders", "receivables", "bundle"):
-            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 6, prod)
+            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 7 if prod == "job_costing" else 6, prod)
 
 
 class Brains(unittest.TestCase):

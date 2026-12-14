@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("GRIPCO_DATA", tempfile.mkdtemp())
 import brains  # noqa: E402
+import sheets  # noqa: E402
 import engine  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 
@@ -34,9 +35,11 @@ class Packages(unittest.TestCase):
                 z = zipfile.ZipFile(io.BytesIO(zb))
                 guide = z.read("00_HOW_TO_USE.txt").decode("utf-8")
                 self.assertIsNone(TAGS.search(guide), prod)
+                for t in sheets.PRODUCT_SHEETS[prod]:
+                    self.assertIn(t, guide, (prod, t))
                 for name, _layout, locked, _desc in brains.BUYER_FILES:
                     book = load_workbook(io.BytesIO(z.read(name)))
-                    self.assertEqual(len(book.sheetnames), 6, (prod, name))
+                    self.assertEqual(len(book.sheetnames), 7 if prod == "job_costing" else 6, (prod, name))
                     self.assertTrue(all(bool(book[t].protection.sheet) == bool(locked) for t in book.sheetnames), (prod, name))
                 owner = zipfile.ZipFile(io.BytesIO(zo))
                 self.assertTrue(any(n.endswith(".png") for n in owner.namelist()), (prod, owner.namelist()))

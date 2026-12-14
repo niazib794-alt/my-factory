@@ -37,7 +37,7 @@ PRODUCT_NAMES = {
     "bundle": "All-in-One Master Contractor Bundle",
 }
 PRODUCT_SHEETS = {
-    "job_costing": [JOB, "Client Quote", "Change Orders"],
+    "job_costing": [JOB, "Client Quote", "Change Orders", "Charts"],
     "change_orders": [EXTRA, "Change Order Form", "Job Summary"],
     "receivables": [INV, "Follow-up Log", "Customer Statement"],
     "bundle": [JOB, EXTRA, INV],
@@ -1024,8 +1024,8 @@ def _fix_product_settings(wb, module, cur):
                 if "follow" in label:
                     dash[f"B{r}"].value = f.replace("Settings!$B$6", "Settings!$B$12")
     # alert colours: red for a text or wrong result, orange for a warning
-    job_rules = [(f"G{FIRST}:P{LAST}", f"ISTEXT(G{FIRST})", RED_FILL, RED_FONT),
-                 (f"O{FIRST}:O{LAST}", f"AND(ISNUMBER($O{FIRST}),$O{FIRST}<0)", RED_FILL, RED_FONT)]
+    job_rules = [(f"G{FIRST}:R{LAST}", f"ISTEXT(G{FIRST})", RED_FILL, RED_FONT),
+                 (f"Q{FIRST}:Q{LAST}", f"AND(ISNUMBER($Q{FIRST}),$Q{FIRST}<0)", RED_FILL, RED_FONT)]
     inv_rules = [(f"G{FIRST}:J{LAST}", f"ISTEXT(G{FIRST})", RED_FILL, RED_FONT),
                  (f"I{FIRST}:I{LAST}", f'$I{FIRST}="Overdue"', RED_FILL, RED_FONT),
                  (f"I{FIRST}:I{LAST}", f'$I{FIRST}="Partly paid"', ROW_CHECK_FILL, None)]
@@ -1095,3 +1095,5 @@ COLUMNS["Customer Statement"] = [
     ("Client name", "text", 26, None, None), ("Invoices", "c_int", 12, None, None),
     ("Invoiced", "c_money", 14, None, None), ("Paid", "c_money", 14, None, None),
     ("Balance", "c_money", 14, None, None), ("Overdue balance", "c_money", 14, None, None)]
+COLUMNS["Charts"] = [("Category", "text", 20, None, None), ("Cost", "c_money", 12, None, None),
+                     ("Profit", "c_money", 12, None, None)]

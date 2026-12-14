@@ -526,6 +526,65 @@ def build_start(wb, layout, start_lines=None):
     return ws
 
 
+def build_charts(wb, layout, locked):
+    """The 7th sheet, at the very end: one stacked column chart (navy cost, amber profit).
+    Every number is a formula that reads the Dashboard or Change Orders, so the chart updates by itself. No macros."""
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.shapes import GraphicalProperties
+    ws = wb.create_sheet("Charts")
+    ws.sheet_view.showGridLines = layout != "phone"
+    _title(ws, '=Settings!$B$4&" • CHARTS • linked to the Dashboard and Change Orders"', "C")
+    for i, h in enumerate(["Category", "Cost", "Profit"], 1):
+        c = ws.cell(row=3, column=i, value=h)
+        c.font = Font(name=FONT, bold=True, size=12, color="FFFFFF")
+        c.fill = solid("1E3A8A")
+        c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+        c.border = BOX
+
+    def dash(label):
+        return f'INDEX(Dashboard!$B:$B,MATCH("{label}",Dashboard!$A:$A,0))'
+    co_cost = ("SUMPRODUCT(--('Change Orders'!$M$4:$M$303=\"Approved\"),'Change Orders'!$G$4:$G$303,'Change Orders'!$H$4:$H$303)"
+               "+SUMIFS('Change Orders'!$I$4:$I$303,'Change Orders'!$M$4:$M$303,\"Approved\")"
+               "+SUMIFS('Change Orders'!$J$4:$J$303,'Change Orders'!$M$4:$M$303,\"Approved\")")
+    rows = [("Jobs (quoted)", f"={dash('Total cost including overhead')}", f"={dash('Total profit')}"),
+            ("Change orders (approved)", f"={co_cost}", f"={dash('Approved amount')}-B5")]
+    for r, (cat, cost, profit) in enumerate(rows, 4):
+        ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"] = cat, cost, profit
+        for col in "ABC":
+            cell = ws[f"{col}{r}"]
+            cell.font = Font(name=FONT, size=12 if layout == "phone" else 11)
+            cell.border = BOX
+            cell.alignment = Alignment(wrap_text=True, vertical="center")
+        ws[f"B{r}"].number_format = MONEY
+        ws[f"C{r}"].number_format = MONEY
+        ws.row_dimensions[r].height = 34 if layout == "phone" else 22
+
+    ws["C5"] = '=IFERROR(INDEX(Dashboard!$B:$B,MATCH("Approved amount",Dashboard!$A:$A,0))-B5,0)'
+    chart = BarChart()
+    chart.type = "col"
+    chart.grouping = "stacked"
+    chart.overlap = 100
+    chart.title = "Cost and profit: jobs and approved change orders"
+    data = Reference(ws, min_col=2, min_row=3, max_col=3, max_row=5)
+    cats = Reference(ws, min_col=1, min_row=4, max_row=5)
+    chart.add_data(data, titles_from_data=True)
+    chart.set_categories(cats)
+    for series, colour in zip(chart.series, ["1E3A8A", "F59E0B"]):
+        series.graphicalProperties = GraphicalProperties(solidFill=colour)
+        series.graphicalProperties.line.solidFill = colour
+    chart.legend.position = "b"
+    chart.x_axis.delete = False
+    chart.y_axis.delete = False
+    phone = layout == "phone"
+    chart.width, chart.height = (7.5, 8.0) if phone else (22.0, 11.0)
+    ws.add_chart(chart, "A8" if phone else "E3")
+    ws.column_dimensions["A"].width = 20 if phone else 30
+    ws.column_dimensions["B"].width = 12 if phone else 16
+    ws.column_dimensions["C"].width = 12 if phone else 16
+    ws.protection.sheet = locked
+    return ws
+
+
 def build(layout="phone", locked=True, business=BRAND, currency="USD", trade=DEFAULT_TRADE, start_lines=None):
     """One workbook. layout: 'phone' or 'laptop'. locked: protect the calculated cells."""
     wb = Workbook()
@@ -541,6 +600,7 @@ def build(layout="phone", locked=True, business=BRAND, currency="USD", trade=DEF
         wb["Client Quote"][f"{_c}42"].border = Border(left=SIDE, right=SIDE, bottom=SIDE, top=Side(style="thick", color="1E3A8A"))
     build_change_orders(wb, layout)
     build_dashboard(wb, layout)
+    build_charts(wb, layout, locked)
     wb["Settings"]["B5"] = currency
     wb["Settings"]["B6"] = trade
     for ws in wb.worksheets:

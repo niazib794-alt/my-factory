@@ -15,14 +15,27 @@ sys.path.insert(0, HERE)
 import niches_phase_b as N  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 
-TODAY = date.today()
+TODAY = date(2026, 12, 14)  # fixed reference date, so the results never depend on the day the tests run
 ERR = ("#VALUE!", "#DIV/0!", "#NAME?", "#REF!", "#N/A", "#NUM!", "Err:")
 HAS = shutil.which("soffice") is not None
+if not HAS:
+    import warnings as _w
+    _w.warn("LibreOffice not found: the Phase B calculation tests are SKIPPED, not passed")
+
+
+def _fix_today(wb):
+    """Replace TODAY() in the test copies with the fixed reference date."""
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and "TODAY()" in c.value:
+                    c.value = c.value.replace("TODAY()", f"DATE({TODAY.year},{TODAY.month},{TODAY.day})")
 
 
 def build_with(product, edits, settings=None, layout="laptop", **kw):
     data = N.workbook_bytes(product, layout=layout, locked=False, **kw)
     wb = load_workbook(io.BytesIO(data))
+    _fix_today(wb)
     for (sheet, cell), value in edits.items():
         wb[sheet][cell] = value
     for cell, value in (settings or {}).items():
@@ -47,7 +60,7 @@ class Harness:
         out = os.path.join(self.dir, "out")
         files = list(self.cases.values())
         subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", out] + files,
-                       capture_output=True, timeout=900)
+                       capture_output=True, timeout=900, check=True)
         self.results = {n: load_workbook(os.path.join(out, os.path.basename(p)), data_only=True)
                         for n, p in self.cases.items()}
 
@@ -68,8 +81,11 @@ class Harness:
 
 
 def close(a, b, tol=0.01):
-    if isinstance(b, str) or b is None or isinstance(a, str):
-        return (a or "") == (b or "")
+    """Numbers match within tol. None only matches None (never 0), and text must match text."""
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, str) or isinstance(b, str):
+        return a == b
     return abs(float(a) - float(b)) < tol
 
 
@@ -131,6 +147,10 @@ class PhaseB(unittest.TestCase):
             h.add(f"{product}_fresh", N.workbook_bytes(product, layout="phone", locked=True))
         h.run()
         cls.h = h
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.h.dir, ignore_errors=True)
 
     # ---------------- structure
     def test_six_tabs_each_product_both_layouts(self):
@@ -244,7 +264,6 @@ class PhaseB(unittest.TestCase):
         self.assertTrue(close(self.h.v("bundle_terms15", "Invoice Tracker", "H4"), 60))   # 75 days - 15 day terms
 
     def test_bundle_dashboard_matches_standalone_sections(self):
-        standalone = {N.DASH: None}
         bundle_labels = [self.h.results["bundle"][N.DASH][f"A{r}"].value for r in range(3, 60)]
         for label in ("Late fee estimate (not a charge)", "Follow-ups due (next follow-up within the reminder days, or late)",
                       "Approval rate", "Average days waiting (open)", "1-30 days", "Overdue invoices"):

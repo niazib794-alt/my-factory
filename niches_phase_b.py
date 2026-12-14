@@ -91,8 +91,6 @@ CONTACT = ["Phone", "Text", "Email", "Visit", "Other"]
 def inv_cols(addr):
     out = []
     for head, kind, pw, lw, tpl in INV_COLS_BASE:
-        if tpl and "{TERMS}" in tpl:
-            tpl = tpl.replace("{TERMS}", "{TERMS}")
         if tpl:
             tpl = tpl.replace("{TERMS}", addr["TERMS"])
         out.append((head, kind, pw, lw, tpl))
@@ -579,6 +577,12 @@ def _finish(wb, locked, currency, trade):
     wb[SET]["B6"] = trade
     for ws in wb.worksheets:
         ws.protection.sheet = locked
+    if not locked:
+        # the unlocked edition: every cell is marked unlocked, not only the sheets
+        for ws in wb.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    c.protection = Protection(locked=False)
     wb.calculation = CalcProperties(fullCalcOnLoad=True)
     return wb
 
