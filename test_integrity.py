@@ -6,6 +6,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("GRIPCO_DATA", tempfile.mkdtemp())
 import jobcosting_v3 as J  # noqa: E402
+import brains  # noqa: E402
+import engine  # noqa: E402
 import sheets  # noqa: E402
 import store  # noqa: E402
 import poster  # noqa: E402
@@ -162,6 +164,32 @@ class ChartsMatchDashboard(unittest.TestCase):
         errs = [f"{ws.title}!{c.coordinate}" for ws in self.r.worksheets for row in ws.iter_rows() for c in row
                 if isinstance(c.value, str) and c.value.startswith(("#", "Err:"))]
         self.assertEqual(errs, [])
+
+
+class Gate(unittest.TestCase):
+    """A first build must pass the gate for every product (the gate runs offline with template text)."""
+    def test_first_build_passes_the_gate_for_every_product(self):
+        original = engine.call_slot
+        engine.call_slot = lambda *a, **k: (_ for _ in ()).throw(engine.EngineError("HTTP 429: rate limited"))
+        try:
+            for prod in PRODUCTS:
+                ctx = brains.normalize_ctx({"product": prod, "trade": "plumber", "keys": [], "slots": [], "log": [],
+                                            "use_web": False, "research_passes": 1, "currency": "USD",
+                                            "business": "Gripco", "brand": "Gripco"})
+                state = brains.new_state(prod)
+                status = brains.run_pipeline(state, ctx, lambda s: None, pins_on=True)
+                blocks = [c for c in state["checks"] if c[1] == "BLOCK"]
+                self.assertEqual(blocks, [], prod)
+                self.assertEqual(status, "waiting_approval", prod)
+                # a repeat build with the same layout is allowed (the layout check is a warning only)
+                ctx["prev_style"] = ctx["style"]
+                ctx["prev"] = {"brains": {"7": {"data": {"description": "x"}}}}
+                state = brains.new_state(prod)
+                status = brains.run_pipeline(state, ctx, lambda s: None, pins_on=True)
+                self.assertEqual([c for c in state["checks"] if c[1] == "BLOCK"], [], prod + " repeat")
+                self.assertEqual(status, "waiting_approval", prod + " repeat")
+        finally:
+            engine.call_slot = original
 
 
 if __name__ == "__main__":

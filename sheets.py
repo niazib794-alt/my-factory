@@ -888,6 +888,12 @@ def refine_style(prev=None):
     return p, changes
 
 
+def _is_input_fill(c):
+    """Yellow cells are typed by the buyer, so a formula in one of them may stay unlocked (for example Billing)."""
+    rgb = (c.fill.fgColor.rgb if c.fill is not None and c.fill.fgColor is not None else "") or ""
+    return str(rgb).upper().endswith("FFF2CC")
+
+
 def mobile_report(xlsx_bytes):
     """Checks on a built file for phones: text size, row height, boxes, gridlines, protection."""
     from openpyxl import load_workbook
@@ -911,7 +917,7 @@ def mobile_report(xlsx_bytes):
                 b = c.border
                 if b and b.left and b.right and b.top and b.bottom and b.left.style and b.right.style:
                     boxed += 1
-                if isinstance(c.value, str) and c.value.startswith("=") and c.protection.locked is False:
+                if isinstance(c.value, str) and c.value.startswith("=") and c.protection.locked is False and not _is_input_fill(c):
                     unlocked += 1
         rows.append((f"{name}: boxed cells", "PASS" if boxed == 0 else "WARNING", str(boxed)))
         rows.append((f"{name}: formulas locked", "PASS" if unlocked == 0 else "FIX", f"{unlocked} unlocked"))

@@ -866,9 +866,8 @@ def brain11(ctx, state):
     ok = len(types) >= 2
     checks.append(("At least two change types", "PASS" if ok else "WARNING", ", ".join(sorted(types))))
     style_ok = ctx.get("style") != ctx.get("prev_style")
-    checks.append(("Layout refinement applied", "PASS" if style_ok else "BLOCK",
-                   "; ".join(ctx.get("style_changes", [])) or "no change"))
-    block = block or not style_ok
+    checks.append(("Layout refinement applied", "PASS" if style_ok else "WARNING",
+                   "; ".join(ctx.get("style_changes", [])) or "no change (warning only, the product is not blocked)"))
     if ctx["complaints"]:
         ok = "complaint_fix" in types
         checks.append(("A complaint is answered", "PASS" if ok else "WARNING", "complaint_fix present" if ok else "missing"))

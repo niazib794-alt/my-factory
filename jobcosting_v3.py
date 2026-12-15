@@ -552,7 +552,7 @@ def build_charts(wb, layout, locked):
         ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"] = cat, cost, profit
         for col in "ABC":
             cell = ws[f"{col}{r}"]
-            cell.font = Font(name=FONT, size=12 if layout == "phone" else 11)
+            cell.font = Font(name=FONT, size=13 if layout == "phone" else 11)
             cell.border = BOX
             cell.alignment = Alignment(wrap_text=True, vertical="center")
         ws[f"B{r}"].number_format = MONEY

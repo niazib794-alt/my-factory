@@ -590,5 +590,14 @@ def _finish(wb, locked, currency, trade):
 def workbook_bytes(product, layout="phone", locked=True, **kw):
     builder = {"extra_work": build_extra_work, "invoice": build_invoice, "bundle": build_bundle}[product]
     buf = io.BytesIO()
-    builder(layout=layout, locked=locked, **kw).save(buf)
+    wb = builder(layout=layout, locked=locked, **kw)
+    if layout == "phone":
+        # phone files: no gridlines, and typed text at least 13 pt (the phone checks require both)
+        for ws in wb.worksheets:
+            ws.sheet_view.showGridLines = False
+            for row in ws.iter_rows(min_row=FIRST, max_row=LAST):
+                for c in row:
+                    if (c.font.sz or 0) < 13:
+                        c.font = Font(name=J.FONT, size=13, bold=c.font.b, italic=c.font.i, color=c.font.color)
+    wb.save(buf)
     return buf.getvalue()
