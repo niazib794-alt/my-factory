@@ -38,8 +38,8 @@ PRODUCT_NAMES = {
 }
 PRODUCT_SHEETS = {
     "job_costing": [JOB, "Client Quote", "Change Orders", "Charts"],
-    "change_orders": [EXTRA, "Change Order Form", "Job Summary"],
-    "receivables": [INV, "Follow-up Log", "Customer Statement"],
+    "change_orders": [EXTRA, "Change Order Form", "Job Summary", "Charts"],
+    "receivables": [INV, "Follow-up Log", "Customer Statement", "Charts"],
     "bundle": [JOB, EXTRA, INV],
 }
 KIND_NAME = {"text": "text", "date": "date", "money": "money", "num": "number", "pct": "percent",
@@ -1103,3 +1103,4 @@ COLUMNS["Customer Statement"] = [
     ("Balance", "c_money", 14, None, None), ("Overdue balance", "c_money", 14, None, None)]
 COLUMNS["Charts"] = [("Category", "text", 20, None, None), ("Cost", "c_money", 12, None, None),
                      ("Profit", "c_money", 12, None, None)]
+COLUMNS["Charts"] = [("Label", "text", 26, None, None), ("Value 1", "c_money", 14, None, None), ("Value 2", "c_money", 14, None, None)]

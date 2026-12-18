@@ -24,8 +24,8 @@ FIRST, LAST = J.FIRST, J.LAST
 EWL, INVT, FUL, CUST, JSUM, COF, JOBT = "Extra Work Log", "Invoice Tracker", "Follow-up Log", "Customer Statement", "Job Summary", "Change Order Form", "Job Costing"
 DASH, START, SET = "Dashboard", "START HERE", "Settings"
 SCHEMA_TABS = {
-    "extra_work": [START, SET, EWL, COF, JSUM, DASH],
-    "invoice": [START, SET, INVT, FUL, CUST, DASH],
+    "extra_work": [START, SET, EWL, COF, JSUM, DASH, "Charts"],
+    "invoice": [START, SET, INVT, FUL, CUST, DASH, "Charts"],
     "bundle": [START, SET, JOBT, EWL, INVT, DASH],
 }
 PRODUCT_TITLE = {"extra_work": "Extra Work Approval Tracker", "invoice": "Invoice & Payment Collection Tracker",
@@ -308,6 +308,7 @@ def build_extra_work(layout="phone", locked=True, business=J.BRAND, currency="US
         "3. Change Order Form: the document to show the client for one approved change.",
         "4. Job Summary: type each job name once to see its requests, approved amounts and what is still to bill.",
         "5. Dashboard: totals and warnings. Check the warnings first.",
+        "6. Charts: a stacked column chart of billed and still-to-bill amounts for each job, linked to the Job Summary.",
         "Yellow cell = type here. Grey cell = calculated for you. Do not type in grey cells.",
         "Blank markup or labor rate uses the default in Settings. Text in a number cell shows Check numbers.",
         "Protection: LOCKED files protect the calculated cells from accidental change. This is not security and has no password.",
@@ -320,6 +321,7 @@ def build_extra_work(layout="phone", locked=True, business=J.BRAND, currency="US
     _change_order_form(wb, layout)
     _job_summary(wb, layout)
     _dashboard(wb, _extra_sections(addr), layout)
+    _charts_sheet(wb, layout, "extra")
     return _finish(wb, locked, currency, trade)
 
 
@@ -338,6 +340,7 @@ def build_invoice(layout="phone", locked=True, business=J.BRAND, currency="USD",
         "3. Follow-up Log: record each contact with a client, what was said and the promised payment date.",
         "4. Customer Statement: type each client name once to see their invoices, paid amounts and balance.",
         "5. Dashboard: outstanding balance, overdue invoices, aging and follow-ups due.",
+        "6. Charts: a stacked column chart of paid and balance amounts for each client, linked to the Customer Statement.",
         "Yellow cell = type here. Grey cell = calculated for you. Do not type in grey cells.",
         "A blank due date uses the default terms. Text in a number cell shows Check numbers.",
         "The Dashboard shows the late fee as an estimate only. It does not send reminders or charge anyone.",
@@ -349,6 +352,7 @@ def build_invoice(layout="phone", locked=True, business=J.BRAND, currency="USD",
     _follow_up_log(wb, layout)
     _customer_statement(wb, layout)
     _dashboard(wb, _invoice_sections(addr), layout)
+    _charts_sheet(wb, layout, "invoice")
     return _finish(wb, locked, currency, trade)
 
 
@@ -569,6 +573,57 @@ def _customer_statement(wb, layout):
         ws.column_dimensions[c].width = 16
     J._trade_colours(ws, "F")
     J._protect(ws, True)
+    return ws
+
+
+CHART_ROWS = 10  # jobs or clients shown in the chart
+
+
+def _charts_sheet(wb, layout, kind):
+    """Charts tab, like the Job Costing one: a summary table linked by formulas, then ONE stacked column chart
+    (navy + amber). The table is the chart's source, so the chart never holds typed numbers."""
+    from openpyxl.chart import BarChart, Reference
+    ws = wb.create_sheet("Charts")
+    J._title(ws, '=Settings!$B$4&" • CHARTS • linked to the summary tabs, do not type here"', "C")
+    if kind == "extra":
+        src, title, heads, cols = "Job Summary", "Billed and still to bill, by job", ["Job", "Billed so far", "Still to bill"], ("A", "E", "F")
+    else:
+        src, title, heads, cols = "Customer Statement", "Paid and balance, by client", ["Client", "Paid", "Balance"], ("A", "D", "E")
+    top = 27  # the table starts below the chart (the chart sits at A3)
+    for i, h in enumerate(heads, 1):
+        c = ws.cell(row=top, column=i, value=h)
+        c.font = Font(name=J.FONT, bold=True, color="FFFFFF")
+        c.fill = J.solid(J.GREEN)
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+    for k in range(CHART_ROWS):
+        r, s_row = top + 1 + k, 4 + k
+        ws.cell(row=r, column=1, value=f"=IF('{src}'!$A{s_row}=\"\",\"\",'{src}'!$A{s_row})")
+        ws.cell(row=r, column=2, value=f"=N('{src}'!${cols[1]}{s_row})").number_format = J.MONEY
+        ws.cell(row=r, column=3, value=f"=N('{src}'!${cols[2]}{s_row})").number_format = J.MONEY
+        for c in range(1, 4):
+            ws.cell(row=r, column=c).font = Font(name=J.FONT, size=11)
+            ws.cell(row=r, column=c).border = J.BOX
+    chart = BarChart()
+    chart.type = "col"
+    chart.grouping = "stacked"
+    chart.overlap = 100
+    chart.title = title
+    chart.add_data(Reference(ws, min_col=2, max_col=3, min_row=top, max_row=top + CHART_ROWS), titles_from_data=True)
+    chart.set_categories(Reference(ws, min_col=1, min_row=top + 1, max_row=top + CHART_ROWS))
+    for series, colour in zip(chart.series, ("1E3A8A", "F59E0B")):
+        series.graphicalProperties.solidFill = colour
+        series.graphicalProperties.line.solidFill = colour
+    chart.legend.position = "b"
+    chart.x_axis.delete = False
+    chart.y_axis.delete = False
+    chart.width, chart.height = (7.5, 8.0) if layout == "phone" else (22.0, 11.0)
+    ws.add_chart(chart, "A3")
+    ws.column_dimensions["A"].width = 26 if layout == "phone" else 30
+    ws.column_dimensions["B"].width = 16
+    ws.column_dimensions["C"].width = 16
+    ws.sheet_view.showGridLines = layout != "phone"
+    if layout == "phone":
+        ws.row_dimensions[4].height = 34  # the phone check reads the first row of the tab
     return ws
 
 

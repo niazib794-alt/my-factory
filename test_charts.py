@@ -44,8 +44,8 @@ class ChartSheet(unittest.TestCase):
         for prod in ("change_orders", "receivables", "bundle"):
             wb = load_workbook(io.BytesIO(sheets.build_workbook(prod, "USD", "Gripco", "phone", protect=True,
                                                                 trade="plumber", brand="Gripco")))
-            self.assertEqual(len(wb.sheetnames), 6, prod)
-            self.assertNotIn("Charts", wb.sheetnames, prod)
+            self.assertEqual(len(wb.sheetnames), len(sheets.PRODUCT_SHEETS[prod]) + 3, prod)
+            self.assertEqual("Charts" in wb.sheetnames, prod != "bundle", prod)
 
 
 @unittest.skipUnless(HAS, "LibreOffice not installed")

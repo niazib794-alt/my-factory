@@ -192,5 +192,67 @@ class Gate(unittest.TestCase):
             engine.call_slot = original
 
 
+class NicheCharts(unittest.TestCase):
+    """Extra Work and Invoice: the Charts table must equal the summary it reads, and the chart must be one stacked column chart."""
+    @classmethod
+    def setUpClass(cls):
+        if not HAS:
+            return
+        from datetime import date as _d
+        ew = load_workbook(io.BytesIO(sheets.build_workbook("change_orders", "USD", "Gripco", "laptop", protect=False, trade="plumber", brand="Gripco")))
+        ew["Job Summary"]["A4"] = "Job A"
+        e = ew["Extra Work Log"]
+        for col, v in {"B": "Job A", "C": _d(2026, 12, 1), "G": 2, "H": 45, "I": 100, "M": "Approved", "N": 228, "R": 100}.items():
+            e[f"{col}4"] = v
+        iv = load_workbook(io.BytesIO(sheets.build_workbook("receivables", "USD", "Gripco", "laptop", protect=False, trade="plumber", brand="Gripco")))
+        iv["Customer Statement"]["A4"] = "Client A"
+        i = iv["Invoice Tracker"]
+        for col, v in {"A": "1001", "B": "Client A", "C": _d(2026, 12, 1), "E": 1000, "F": 400}.items():
+            i[f"{col}4"] = v
+        cls.dir = tempfile.mkdtemp()
+        for name, wb in (("extra", ew), ("invoice", iv)):
+            b = io.BytesIO(); wb.save(b); open(os.path.join(cls.dir, name + ".xlsx"), "wb").write(b.getvalue())
+        subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", os.path.join(cls.dir, "out"),
+                        os.path.join(cls.dir, "extra.xlsx"), os.path.join(cls.dir, "invoice.xlsx")],
+                       capture_output=True, timeout=600, check=True)
+        cls.ew = load_workbook(os.path.join(cls.dir, "out", "extra.xlsx"), data_only=True)
+        cls.iv = load_workbook(os.path.join(cls.dir, "out", "invoice.xlsx"), data_only=True)
+        cls.ew_bytes = sheets.build_workbook("change_orders", "USD", "Gripco", "laptop", protect=True, trade="plumber", brand="Gripco")
+        cls.iv_bytes = sheets.build_workbook("receivables", "USD", "Gripco", "laptop", protect=True, trade="plumber", brand="Gripco")
+
+    @classmethod
+    def tearDownClass(cls):
+        if HAS:
+            shutil.rmtree(cls.dir, ignore_errors=True)
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_extra_work_chart_table_matches_job_summary(self):
+        c = self.ew["Charts"]
+        self.assertEqual(c["A28"].value, "Job A")
+        self.assertAlmostEqual(c["B28"].value, 100, places=2)   # billed so far
+        self.assertAlmostEqual(c["C28"].value, 128, places=2)   # 228 approved - 100 billed
+        self.assertEqual(c["B27"].value, "Billed so far")
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_invoice_chart_table_matches_customer_statement(self):
+        c = self.iv["Charts"]
+        self.assertEqual(c["A28"].value, "Client A")
+        self.assertAlmostEqual(c["B28"].value, 400, places=2)   # paid
+        self.assertAlmostEqual(c["C28"].value, 600, places=2)   # balance
+        self.assertEqual(c["B27"].value, "Paid")
+
+    def test_each_chart_is_one_stacked_column_chart_in_brand_colours(self):
+        for name, data in (("extra", self.ew_bytes), ("invoice", self.iv_bytes)):
+            z = zipfile.ZipFile(io.BytesIO(data))
+            charts = [n for n in z.namelist() if n.startswith("xl/charts/chart")]
+            self.assertEqual(len(charts), 1, name)
+            xml = z.read(charts[0]).decode("utf-8", "ignore")
+            self.assertEqual(re.findall(r'barDir val="(\w+)"', xml), ["col"], name)
+            self.assertEqual(re.findall(r'grouping val="(\w+)"', xml), ["stacked"], name)
+            self.assertIn("'Charts'!$B$28:$B$37", xml, name)
+            self.assertIn("'Charts'!$C$28:$C$37", xml, name)
+            self.assertEqual(sorted(set(re.findall(r'srgbClr val="([0-9A-Fa-f]{6})"', xml))), ["1E3A8A", "F59E0B"], name)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

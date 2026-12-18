@@ -120,9 +120,9 @@ class Workbooks(unittest.TestCase):
         self.assertLessEqual(total, 80)
 
     def test_every_product_tab_count(self):
-        """Job Costing has seven tabs (Charts was added); Extra Work, Invoice and Bundle have six."""
+        """Job Costing, Extra Work and Invoice have seven tabs (Charts added); Bundle has six."""
         for prod in ("job_costing", "change_orders", "receivables", "bundle"):
-            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 7 if prod == "job_costing" else 6, prod)
+            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 6 if prod == "bundle" else 7, prod)
 
 
 class Brains(unittest.TestCase):
