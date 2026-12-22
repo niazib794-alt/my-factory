@@ -8,8 +8,11 @@ Rules:
 """
 import re
 
-BRAND = "Gripco"
-BADGE = "Instant Spreadsheet Download | Gripco"
+try:
+    from config import BRAND_NAME as BRAND  # one place for the brand name
+except Exception:  # config missing (standalone copy): keep working
+    BRAND = "Gripco"
+BADGE = f"Instant Spreadsheet Download | {BRAND}"
 BANNED = re.compile(r"\b(free|guarantee[sd]?|best|#1|in seconds|passive income|get rich|income|approved & paid|"
                     r"every solution)\b", re.I)
 

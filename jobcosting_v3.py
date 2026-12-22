@@ -4,6 +4,10 @@ Written from scratch. Every number is a formula. Text in a number cell shows "Ch
 totals keep working. Colours: yellow = type here, grey = automatic, orange/red = needs attention.
 Run:  python3 jobcosting_v3.py  -> writes four workbooks next to this file.
 """
+try:
+    from config import BRAND_NAME as _BRAND_DEFAULT  # one place for the brand name
+except Exception:  # config missing (standalone copy): keep working
+    _BRAND_DEFAULT = "Gripco"
 import io
 import os
 
@@ -15,7 +19,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.protection import SheetProtection
 from openpyxl.workbook.properties import CalcProperties
 
-BRAND = "Gripco"
+BRAND = _BRAND_DEFAULT
 GREEN = "1E3A8A"
 FONT = "Arial"
 FIRST, LAST = 4, 303

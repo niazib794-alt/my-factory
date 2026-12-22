@@ -39,7 +39,7 @@ class Packages(unittest.TestCase):
                     self.assertIn(t, guide, (prod, t))
                 for name, _layout, locked, _desc in brains.BUYER_FILES:
                     book = load_workbook(io.BytesIO(z.read(name)))
-                    self.assertEqual(len(book.sheetnames), 6 if prod == "bundle" else 7, (prod, name))
+                    self.assertEqual(len(book.sheetnames), 7, (prod, name))
                     self.assertTrue(all(bool(book[t].protection.sheet) == bool(locked) for t in book.sheetnames), (prod, name))
                 owner = zipfile.ZipFile(io.BytesIO(zo))
                 self.assertTrue(any(n.endswith(".png") for n in owner.namelist()), (prod, owner.namelist()))

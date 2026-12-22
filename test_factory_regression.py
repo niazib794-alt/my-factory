@@ -122,7 +122,7 @@ class Workbooks(unittest.TestCase):
     def test_every_product_tab_count(self):
         """Job Costing, Extra Work and Invoice have seven tabs (Charts added); Bundle has six."""
         for prod in ("job_costing", "change_orders", "receivables", "bundle"):
-            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 6 if prod == "bundle" else 7, prod)
+            self.assertEqual(len(sheets.PRODUCT_SHEETS[prod]) + 3, 7, prod)
 
 
 class Brains(unittest.TestCase):

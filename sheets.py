@@ -40,7 +40,7 @@ PRODUCT_SHEETS = {
     "job_costing": [JOB, "Client Quote", "Change Orders", "Charts"],
     "change_orders": [EXTRA, "Change Order Form", "Job Summary", "Charts"],
     "receivables": [INV, "Follow-up Log", "Customer Statement", "Charts"],
-    "bundle": [JOB, EXTRA, INV],
+    "bundle": [JOB, EXTRA, INV, "Charts"],
 }
 KIND_NAME = {"text": "text", "date": "date", "money": "money", "num": "number", "pct": "percent",
              "c_money": "money, automatic", "c_pct": "percent, automatic",

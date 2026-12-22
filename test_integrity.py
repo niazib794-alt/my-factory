@@ -254,5 +254,82 @@ class NicheCharts(unittest.TestCase):
             self.assertEqual(sorted(set(re.findall(r'srgbClr val="([0-9A-Fa-f]{6})"', xml))), ["1E3A8A", "F59E0B"], name)
 
 
+class BundleUpgrade(unittest.TestCase):
+    """The all-in-one bundle: seven tabs, linked figures, and three charts that read the right cells."""
+    @classmethod
+    def setUpClass(cls):
+        if not HAS:
+            return
+        from datetime import date as _d
+        wb = load_workbook(io.BytesIO(sheets.build_workbook("bundle", "USD", "Gripco", "laptop", protect=False, trade="plumber", brand="Gripco")))
+        wb["Settings"]["B15"] = 45  # default labour rate for extra work
+        j = wb["Job Costing"]
+        for col, v in zip("ABDEFH", ["J-1", "Job A", 350, 3, 45, 40]):
+            j[f"{col}4"] = v
+        e = wb["Extra Work Log"]
+        for col, v in {"B": "Job A", "C": _d(2026, 12, 1), "G": 2, "I": 100, "M": "Approved", "N": 228, "R": 100, "P": "Partly billed"}.items():
+            e[f"{col}4"] = v
+        inv = wb["Invoice Tracker"]
+        for col, v in {"A": "1001", "B": "Client A", "C": _d(2026, 12, 1), "E": 1000, "F": 400}.items():
+            inv[f"{col}4"] = v
+        cls.dir = tempfile.mkdtemp()
+        src = os.path.join(cls.dir, "bundle.xlsx")
+        b = io.BytesIO(); wb.save(b); open(src, "wb").write(b.getvalue())
+        subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", os.path.join(cls.dir, "out"), src],
+                       capture_output=True, timeout=600, check=True)
+        cls.r = load_workbook(os.path.join(cls.dir, "out", "bundle.xlsx"), data_only=True)
+        cls.locked = sheets.build_workbook("bundle", "USD", "Gripco", "phone", protect=True, trade="plumber", brand="Gripco")
+
+    @classmethod
+    def tearDownClass(cls):
+        if HAS:
+            shutil.rmtree(cls.dir, ignore_errors=True)
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_job_table_and_revenue_split(self):
+        c = self.r["Charts"]
+        self.assertEqual(c["A61"].value, "Job A")
+        self.assertAlmostEqual(c["B61"].value, 196, places=2)    # total cost incl. overhead
+        self.assertAlmostEqual(c["C61"].value, 154, places=2)    # profit
+        self.assertAlmostEqual(c["B74"].value, 175, places=2)    # direct cost
+        self.assertAlmostEqual(c["B75"].value, 21, places=2)     # overhead
+        self.assertAlmostEqual(c["B76"].value, 154, places=2)    # profit
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_invoice_table(self):
+        c = self.r["Charts"]
+        self.assertAlmostEqual(c["B80"].value, 400, places=2)    # paid
+        self.assertAlmostEqual(c["B81"].value, 600, places=2)    # outstanding
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_profit_with_approved_extra_work_uses_the_default_rate(self):
+        # job profit 154 + approved 228 - (2 h x default 45 + 100 materials = 190) = 192
+        d = self.r["Dashboard"]
+        val = next(d[f"B{r}"].value for r in range(1, d.max_row + 1) if d[f"A{r}"].value == "Total profit incl. approved extra work")
+        self.assertAlmostEqual(val, 192, places=2)
+
+    @unittest.skipUnless(HAS, "LibreOffice not installed")
+    def test_no_error_cells_after_recalculation(self):
+        errs = [f"{ws.title}!{c.coordinate}" for ws in self.r.worksheets for row in ws.iter_rows() for c in row
+                if isinstance(c.value, str) and c.value.startswith(("#", "Err:"))]
+        self.assertEqual(errs, [])
+
+    def test_three_charts_one_bar_two_donuts_in_brand_colours(self):
+        z = zipfile.ZipFile(io.BytesIO(self.locked))
+        charts = sorted(n for n in z.namelist() if re.match(r"xl/charts/chart\d+\.xml$", n))
+        self.assertEqual(len(charts), 3)
+        bar = z.read(charts[0]).decode("utf-8", "ignore")
+        self.assertEqual(re.findall(r'barDir val="(\w+)"', bar), ["col"])
+        self.assertEqual(re.findall(r'grouping val="(\w+)"', bar), ["stacked"])
+        self.assertIn("'Charts'!$B$61:$B$70", bar)
+        donut1 = z.read(charts[1]).decode("utf-8", "ignore")
+        donut2 = z.read(charts[2]).decode("utf-8", "ignore")
+        self.assertIn("doughnutChart", donut1)
+        self.assertIn("doughnutChart", donut2)
+        self.assertIn("'Charts'!$B$74:$B$76", donut1)
+        self.assertIn("'Charts'!$B$80:$B$81", donut2)
+        self.assertGreaterEqual(len(set(re.findall(r'srgbClr val="([0-9A-Fa-f]{6})"', donut1))), 3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

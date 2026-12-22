@@ -9,9 +9,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in (HERE, "/mnt/user-data/outputs/GRIPCO_JOB_V3", "/mnt/user-data/outputs/business_factory_5"):
-    if os.path.isdir(_p) and _p not in sys.path:
-        sys.path.insert(0, _p)
+if sys.path[:1] != [HERE]:
+    sys.path.insert(0, HERE)  # this folder's jobcosting_v3.py must win over any other copy
 import jobcosting_v3 as J  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 from openpyxl.formatting.rule import FormulaRule  # noqa: E402
@@ -26,7 +25,7 @@ DASH, START, SET = "Dashboard", "START HERE", "Settings"
 SCHEMA_TABS = {
     "extra_work": [START, SET, EWL, COF, JSUM, DASH, "Charts"],
     "invoice": [START, SET, INVT, FUL, CUST, DASH, "Charts"],
-    "bundle": [START, SET, JOBT, EWL, INVT, DASH],
+    "bundle": [START, SET, JOBT, EWL, INVT, DASH, "Charts"],
 }
 PRODUCT_TITLE = {"extra_work": "Extra Work Approval Tracker", "invoice": "Invoice & Payment Collection Tracker",
                  "bundle": "All-in-One Contractor Bundle"}
@@ -364,7 +363,7 @@ def build_bundle(layout="phone", locked=True, business=J.BRAND, currency="USD", 
         (10, "Target profit margin", 0.30, "pct", "Jobs below this margin are counted on the Dashboard.", True),
         (11, "Default trip fee", 0, "money", "Used when a job's Trip fee is blank.", True),
         (12, "Default permit fee", 0, "money", "Used when a job's Permit fee is blank.", True),
-        (13, "Default tax rate (not used in the bundle tabs)", 0, "pct", "Kept for the Job Costing quote tab in the standalone product only.", False),
+        (13, "How the defaults work", "Blank cells use the defaults below", "text", "Blank fields in the three parts use the defaults in this sheet.", False),
         (14, "Default markup % (extra work)", 0.0, "pct", "Used when an extra-work request's Markup % is blank.", True),
         (15, "Default labor rate per hour (extra work)", 0.0, "money", "Used when an extra-work request's labor rate is blank.", True),
         (16, "Default payment terms (days)", 30, "whole", "Used when an invoice has no due date.", True),
@@ -376,7 +375,8 @@ def build_bundle(layout="phone", locked=True, business=J.BRAND, currency="USD", 
         "2. Job Costing: one row per job. Profit and margin are calculated for you.",
         "3. Extra Work Log: one row per extra-work request, with client decision and billing.",
         "4. Invoice Tracker: one row per invoice, with balance, aging and status.",
-        "5. Dashboard: the warnings and totals from all three parts.",
+        "5. Dashboard: the warnings and totals from all three parts, including profit with approved extra work.",
+        "6. Charts: a stacked column chart of the jobs, a donut chart of the revenue split, and a donut chart of invoice status.",
         "Yellow cell = type here. Grey cell = calculated for you. Do not type in grey cells.",
         "Blank Settings-linked cells use the default in Settings. Text in a number cell shows Check numbers.",
         "Protection: LOCKED files protect the calculated cells from accidental change. This is not security and has no password.",
@@ -388,6 +388,7 @@ def build_bundle(layout="phone", locked=True, business=J.BRAND, currency="USD", 
     _default_billing(wb[EWL])
     _data(wb, INVT, inv_cols(ADDR["bundle"]), layout, "Yellow = type here. Grey = automatic. One row per invoice.")
     _dashboard(wb, _bundle_sections(), layout)
+    _bundle_charts(wb, layout)
     return _finish(wb, locked, currency, trade)
 
 
@@ -403,6 +404,13 @@ def _bundle_sections():
            ("Total quoted revenue", f'=SUMIFS({_rng(JOBT, "D")},{_rng(JOBT, "B")},"<>")', J.MONEY, ""),
            ("Total cost including overhead", f'=SUM({_rng(JOBT, "P")})', J.MONEY, ""),
            ("Total profit", f'=SUM({_rng(JOBT, "Q")})', J.MONEY, ""),
+           ("Total profit incl. approved extra work",
+            f'=SUM({_rng(JOBT, "Q")})+SUMIFS({_rng(EWL, "N")},{_rng(EWL, "M")},"Approved",{_rng(EWL, "B")},"<>")'
+            f'-SUMPRODUCT(--({_rng(EWL, "M")}="Approved"),{_rng(EWL, "G")},{_rng(EWL, "H")})'
+            f'-Settings!$B$15*SUMPRODUCT(--({_rng(EWL, "M")}="Approved"),--({_rng(EWL, "H")}=""),{_rng(EWL, "G")})'
+            f'-SUMIFS({_rng(EWL, "I")},{_rng(EWL, "M")},"Approved",{_rng(EWL, "B")},"<>")'
+            f'-SUMIFS({_rng(EWL, "J")},{_rng(EWL, "M")},"Approved",{_rng(EWL, "B")},"<>")',
+            J.MONEY, "Job profit plus approved extra work, minus what that extra work costs"),
            ("Jobs below target margin", f'=COUNTIFS({_rng(JOBT, "R")},"<"&Settings!$B$10,{_rng(JOBT, "R")},"<>",{_rng(JOBT, "B")},"<>")', "0", "Target is set in Settings")]
     ext = _extra_sections(ADDR["bundle"])          # the same full sections as the standalone product
     inv = _invoice_sections(ADDR["bundle"])        # the same full sections as the standalone product
@@ -624,6 +632,104 @@ def _charts_sheet(wb, layout, kind):
     ws.sheet_view.showGridLines = layout != "phone"
     if layout == "phone":
         ws.row_dimensions[4].height = 34  # the phone check reads the first row of the tab
+    return ws
+
+
+BUNDLE_TOP = 60  # the chart tables start here; the charts sit above them
+PALETTE = ["1E3A8A", "F59E0B", "0F766E", "3B82F6", "16A34A", "64748B"]
+
+
+def _bundle_charts(wb, layout):
+    """Charts tab of the bundle: one stacked column chart (jobs) and two donut charts, all linked by formulas."""
+    from openpyxl.chart import BarChart, DoughnutChart, Reference
+    from openpyxl.chart.label import DataLabelList
+    from openpyxl.chart.series import DataPoint
+    ws = wb.create_sheet("Charts")
+    J._title(ws, '=Settings!$B$4&" • CHARTS • all three parts, linked, do not type here"', "C")
+    ws.row_dimensions[4].height = 34  # the phone check reads the first row of the tab
+    head_fill = J.solid(J.GREEN)
+
+    def header(row, labels):
+        for i, h in enumerate(labels, 1):
+            c = ws.cell(row=row, column=i, value=h)
+            c.font = Font(name=J.FONT, bold=True, color="FFFFFF")
+            c.fill = head_fill
+            c.alignment = Alignment(wrap_text=True, vertical="center")
+
+    t1 = BUNDLE_TOP
+    header(t1, ["Job", "Total cost incl. overhead", "Profit"])
+    for k in range(CHART_ROWS):
+        r, s = t1 + 1 + k, 4 + k
+        ws.cell(row=r, column=1, value=f"=IF('Job Costing'!$B{s}=\"\",\"\",'Job Costing'!$B{s})")
+        ws.cell(row=r, column=2, value=f"=N('Job Costing'!$P{s})").number_format = J.MONEY
+        ws.cell(row=r, column=3, value=f"=N('Job Costing'!$Q{s})").number_format = J.MONEY
+    t2 = t1 + CHART_ROWS + 3
+    header(t2, ["Quoted revenue split", "Amount"])
+    split = [("Direct cost", "=SUM('Job Costing'!$M$4:$M$303)"),
+             ("Overhead", "=SUM('Job Costing'!$O$4:$O$303)"),
+             ("Profit", "=MAX(0,SUM('Job Costing'!$Q$4:$Q$303))")]
+    for k, (label, f) in enumerate(split):
+        ws.cell(row=t2 + 1 + k, column=1, value=label)
+        ws.cell(row=t2 + 1 + k, column=2, value=f).number_format = J.MONEY
+    t3 = t2 + len(split) + 3
+    header(t3, ["Invoice status", "Amount"])
+    status = [("Paid", "=SUM('Invoice Tracker'!$F$4:$F$303)"),
+              ("Outstanding", "=SUMIFS('Invoice Tracker'!$G$4:$G$303,'Invoice Tracker'!$G$4:$G$303,\">0\")")]
+    for k, (label, f) in enumerate(status):
+        ws.cell(row=t3 + 1 + k, column=1, value=label)
+        ws.cell(row=t3 + 1 + k, column=2, value=f).number_format = J.MONEY
+    for row in ws.iter_rows(min_row=t1, max_row=t3 + len(status), min_col=1, max_col=3):
+        for c in row:
+            c.border = J.BOX
+            if c.row not in (t1, t2, t3):
+                c.font = Font(name=J.FONT, size=11)
+
+    # chart 1: stacked column (bar) chart of the jobs
+    bar = BarChart()
+    bar.type, bar.grouping, bar.overlap = "col", "stacked", 100
+    bar.title = "Jobs: cost and profit (stacked = quoted revenue)"
+    bar.add_data(Reference(ws, min_col=2, max_col=3, min_row=t1, max_row=t1 + CHART_ROWS), titles_from_data=True)
+    bar.set_categories(Reference(ws, min_col=1, min_row=t1 + 1, max_row=t1 + CHART_ROWS))
+    for series, colour in zip(bar.series, (PALETTE[0], PALETTE[1])):
+        series.graphicalProperties.solidFill = colour
+        series.graphicalProperties.line.solidFill = colour
+    bar.legend.position = "b"
+    bar.x_axis.delete = False
+    bar.y_axis.delete = False
+
+    def donut(data_rows, title):
+        ch = DoughnutChart()
+        ch.holeSize = 50
+        ch.title = title
+        ch.add_data(Reference(ws, min_col=2, min_row=data_rows[0], max_row=data_rows[1]), titles_from_data=False)
+        ch.set_categories(Reference(ws, min_col=1, min_row=data_rows[0], max_row=data_rows[1]))
+        series = ch.series[0]
+        for i in range(data_rows[1] - data_rows[0] + 1):
+            pt = DataPoint(idx=i)
+            pt.graphicalProperties.solidFill = PALETTE[i % len(PALETTE)]
+            series.dPt.append(pt)
+        ch.dataLabels = DataLabelList()
+        ch.dataLabels.showPercent = True
+        ch.legend.position = "r"
+        return ch
+
+    donut1 = donut((t2 + 1, t2 + len(split)), "Quoted revenue split (all jobs)")
+    donut2 = donut((t3 + 1, t3 + len(status)), "Invoices: paid and outstanding")
+    if layout == "phone":
+        for ch, anchor in ((bar, "A3"), (donut1, "A21"), (donut2, "A39")):
+            ch.width, ch.height = 7.5, 8.0
+            ws.add_chart(ch, anchor)
+    else:
+        bar.width, bar.height = 16.0, 10.0
+        donut1.width, donut1.height = 12.0, 10.0
+        donut2.width, donut2.height = 12.0, 10.0
+        ws.add_chart(bar, "A3")
+        ws.add_chart(donut1, "K3")
+        ws.add_chart(donut2, "A24")
+    ws.column_dimensions["A"].width = 30 if layout == "laptop" else 24
+    ws.column_dimensions["B"].width = 20
+    ws.column_dimensions["C"].width = 16
+    ws.sheet_view.showGridLines = layout != "phone"
     return ws
 
 

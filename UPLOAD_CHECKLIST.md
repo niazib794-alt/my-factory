@@ -1,37 +1,30 @@
-# GRIPCO factory — upload checklist (my-factory)
+# GRIPCO factory: upload checklist (current)
 
-## 0. Binary files removed for upload
-The two Inter-ExtraBold.otf copies were removed. The poster uses the font built into font_inter.py first,
-so nothing else is needed. Keep OFL-LICENSE.txt (the licence text).
+## 1. Upload
+Upload every file of GRIPCO_HERO_BUNDLE_FACTORY.zip to the repository root,
+keeping the tests/ and fonts/ folders. Do not upload __pycache__ or local data folders.
 
-## 1. Replace the repository contents with this folder
-Upload every file in this ZIP to the repository root (keep the tests/ folder and the fonts/ folder).
-Do not upload __pycache__ or bf5_data folders.
+Files that must be present at the root (the app imports them):
+app.py, brains.py, config.py, engine.py, sheets.py, store.py, poster.py, font_inter.py,
+jobcosting_v3.py, niches_phase_b.py, pin_copy.py, requirements.txt, packages.txt.
 
-## 2. Files that changed in this upgrade
-- sheets.py: routes Extra Work, Invoice & Payment and Bundle to the six-tab module; column tables; dashboard lists.
-- niches_phase_b.py (NEW): the three products on the six-tab base.
-- jobcosting_v3.py (NEW): Job Costing on the six-tab base (used by the Job Costing product and the bundle's job tab).
-- poster.py: sample rows for the new products; font_inter.py is still used.
-- brains.py: buyer package check (guard) and the guide from the real tab definitions.
-- pin_copy.py (NEW, not yet wired into the poster — Phase C).
-- requirements.txt: Pillow and requests added.
-- tests/ (NEW): regression suite, Phase B tests, package test, pin tests.
+## 2. Status
+- Phase A (regression tests): done.
+- Phase B (Extra Work, Invoice, Bundle on the six-tab base): done; the Charts tab is added to all four products.
+- Phase C (pin headings wired into the buyer package): done.
+- Phase D (provider rotation, simulated failures): done. Live keys are NOT tested by the code.
+- Phase E (final sign-off): needs the manual checks in section 4.
 
-## 3. Run the tests before you reboot (optional, needs LibreOffice)
+## 3. Products
+Job Costing, Extra Work Approval and Invoice & Payment have seven tabs each (the last is Charts).
+The All-in-One bundle has seven tabs (Charts last) with one stacked column chart and two donut charts.
+
+## 4. Manual checks before selling (not automated)
+- Open each LOCKED and UNLOCKED file in Google Sheets and in Excel: tabs, charts, dropdowns, colours.
+- If a LOCKED file is opened and saved in Google Sheets, check that its sheet protection is still there
+  (Data > Protected sheets and ranges). Google Sheets may change protection on re-save.
+- View one phone layout on a phone.
+
+## 5. Tests
     python3 -m unittest discover -s tests -v
-Expected: 38 tests, all OK.
-
-## 4. Reboot the Streamlit app
-Manage app > Reboot. Then build one product of each type and download the buyer ZIP.
-
-## 5. What to check in Google Sheets and Excel (not tested here)
-- Each LOCKED file: six tabs, formulas locked, yellow cells typable.
-- Each UNLOCKED file: every cell editable.
-- Phone file in Google Sheets on a phone: START HERE text, Dashboard fits the screen, Settings dropdowns.
-- Trade change updates the header colour; currency change updates the money headers.
-
-## 6. Not yet done
-- Phase C: pin headings wired into the poster and listing.
-- Phase D: provider rotation with live keys (tested only with simulated failures).
-- Phase E: final package and sign-off.
+Requires LibreOffice. Tests that need it are skipped with a warning when it is missing.
