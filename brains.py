@@ -191,6 +191,7 @@ GUIDE_TEMPLATE = [
     ("What you get", "One Excel (.xlsx) workbook with a laptop layout and a phone layout. It opens in Google Sheets or Excel."),
     ("Before you start", "Open the file, then go to Settings and fill in the yellow cells."),
     ("First 10 minutes", "1. Open Settings. 2. Check the yellow values. 3. Type one row in the first data tab. 4. Open the Dashboard."),
+    ("First 60 Seconds", "1. Open Settings and check the yellow values. 2. Type one row in the first working tab, yellow cells only. 3. Open the Dashboard and read the warnings."),
     ("Colour guide", "Yellow cells: type here. Grey cells: automatic. Do not type in grey cells."),
     ("Each tab", "Type one row per item in the yellow cells of each data tab. The grey cells calculate on their own."),
     ("Common mistakes", "Leave the grey cells alone, and type percentages with the % sign, for example 12%."),
@@ -998,6 +999,15 @@ BUYER_FILES = [
 ]
 
 
+def _tab_note(tab):
+    """What each tab is for, as the buyer sees it. Charts and Dashboard are read-only."""
+    notes = {"START HERE": "read this first.",
+             "Settings": "type your defaults here (yellow cells only).",
+             "Dashboard": "automatic totals and warnings. Read-only: do not type here.",
+             "Charts": "auto-linked and read-only: the charts update from the tabs above. Do not type here."}
+    return notes.get(tab, "type one row per item in the yellow cells. Grey cells calculate for you.")
+
+
 def how_to_text(out, prod):
     """The buyer's how-to file, built from the real tab and column definitions. It contains no internal tags."""
     tabs = sheets.PRODUCT_SHEETS[prod]
@@ -1009,8 +1019,12 @@ def how_to_text(out, prod):
               "", "Tabs in each workbook",
               "  START HERE: what to do first.",
               "  Settings: your business name, currency and trade, and the default values.",
-              *[f"  {t}: where you type your job data." for t in tabs],
+              *[f"  {t}: {_tab_note(t)}" for t in tabs],
               "  Dashboard: totals and warnings, calculated for you.", "",
+              "First 60 Seconds",
+              "  1. Open Settings and check the yellow values.",
+              "  2. Type one row in the first working tab, yellow cells only.",
+              "  3. Open the Dashboard and read the warnings.", "",
               "Colours",
               "  Yellow cell: type here.",
               "  Grey cell: calculated for you. Do not type in it.",

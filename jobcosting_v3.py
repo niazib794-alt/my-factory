@@ -642,3 +642,8 @@ if __name__ == "__main__":
             with open(os.path.join(here, name), "wb") as f:
                 f.write(workbook_bytes(layout, locked))
             print("wrote", name)
+
+# Row check (added last, so no existing letter moves): hours without a labour rate are flagged, never counted silently
+JOB_COLS.append(("Row check", "c_text", 26, 26,
+                 '=IF(B{r}="","",IF(OR(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),AND(F{r}<>"",NOT(ISNUMBER(F{r})))),"Check numbers",'
+                 'IF(AND(N(E{r})>0,N(F{r})=0),"Labor rate missing","OK")))'))

@@ -41,22 +41,31 @@ ADDR = {
 NUM_BAD = J.NUM_BAD
 EWL_L = ('=IF($B{r}="","",IF(' + NUM_BAD + ',"Check numbers",(N(G{r})*IF(H{r}="",{RATE},N(H{r}))+N(I{r})+N(J{r}))'
          '*(1+IF(K{r}="",{MARKUP},N(K{r})))))')
-EWL_U = ('=IF($B{r}="","",IF(' + NUM_BAD + ',"Check numbers",IF(C{r}="","Enter the date requested",'
-         'IF(P{r}="","Choose Billing",IF(AND(M{r}="Approved",N(N{r})=0),"Approved: type the amount",'
-         'IF(AND(G{r}<>"",H{r}="",N({RATE})=0),"Labor rate missing",'
-         'IF(AND(M{r}="Approved",R{r}<>"",N(R{r})>N(N{r})),"Billed more than approved",'
-         'IF(AND(P{r}="Billed",R{r}=""),"Billed: type the amount billed",'
-         'IF(AND(K{r}="",N({MARKUP})=0),"Markup blank and default is 0%","OK")))))))))')
+def ewl_row_check(orphan=False):
+    """Row check for the extra-work log. Billing is only required on Approved rows. In the bundle (orphan=True),
+    a job name that is not in the Job Costing tab is flagged (a warning; nothing breaks)."""
+    tail = ('IF(AND(K{r}="",N({MARKUP})=0),"Markup blank and default is 0%",'
+            + ('IF(COUNTIF(\'Job Costing\'!$B$4:$B$303,B{r})=0,"Job name not in Job Costing (check spelling)","OK")' if orphan else '"OK"')
+            + ')')
+    prefix = ('=IF($B{r}="","",IF(' + NUM_BAD + ',"Check numbers",IF(C{r}="","Enter the date requested",'
+              'IF(AND(M{r}="Approved",P{r}=""),"Choose Billing",IF(AND(M{r}="Approved",N(N{r})=0),"Approved: type the amount",'
+              'IF(AND(G{r}<>"",H{r}="",N({RATE})=0),"Labor rate missing",'
+              'IF(AND(M{r}="Approved",R{r}<>"",N(R{r})>N(N{r})),"Billed more than approved",'
+              'IF(AND(P{r}="Billed",R{r}=""),"Billed: type the amount billed",')
+    return prefix + tail + ")" * 8
 
 
-def ewl_cols(addr):
+EWL_U = ewl_row_check(False)
+
+
+def ewl_cols(addr, orphan=False):
     cols = []
     for i, c in enumerate(J.CO_COLS, 1):
         head, kind, pw, lw, tpl = c
         if i == 12:
             tpl = EWL_L.format(r="{r}", **addr)
         if i == 21:
-            tpl = EWL_U.format(r="{r}", **addr)
+            tpl = ewl_row_check(orphan).format(r="{r}", **addr)
         cols.append((head, kind, pw, lw, tpl))
     return cols
 
@@ -83,15 +92,30 @@ INV_COLS_BASE = [
     ("Next follow-up", "date", 13, 14, None),
     ("Contact method", "text", 14, 15, None),
     ("Notes", "text", 30, 30, None),
+    ("Deposit received (info only)", "money", 15, 15, None),
+    ("Tax / VAT note", "text", 22, 26, None),
+    ("Row check", "c_text", 30, 30, "ROW_CHECK"),
 ]
 CONTACT = ["Phone", "Text", "Email", "Visit", "Other"]
 
 
-def inv_cols(addr):
+def inv_row_check(orphan=False):
+    """Row check for the invoice tracker: missing or non-numeric amounts are flagged; in the bundle a client/job that
+    is not in the Job Costing tab is flagged as a warning."""
+    orph = ('IF(COUNTIF(\'Job Costing\'!$B$4:$B$303,B{r})=0,"Client / job not in Job Costing (check spelling)","OK")'
+            if orphan else '"OK"')
+    return ('=IF(B{r}="","",IF(E{r}="","Invoice amount missing",IF(OR(AND(E{r}<>"",NOT(ISNUMBER(E{r}))),'
+            'AND(F{r}<>"",NOT(ISNUMBER(F{r}))),AND(O{r}<>"",NOT(ISNUMBER(O{r})))),"Check numbers",'
+            'IF(AND(C{r}="",D{r}=""),"Enter an invoice date or due date",' + orph + '))))')
+
+
+def inv_cols(addr, orphan=False):
     out = []
     for head, kind, pw, lw, tpl in INV_COLS_BASE:
         if tpl:
             tpl = tpl.replace("{TERMS}", addr["TERMS"])
+        if head == "Row check":
+            tpl = inv_row_check(orphan)
         out.append((head, kind, pw, lw, tpl))
     return out
 
@@ -284,6 +308,7 @@ def _invoice_sections(addr):
          f'=COUNTIFS({g("L")},"<="&(TODAY()+{addr["REMIND"]}),{g("G")},">0",{g("B")},"<>")', "0", "Reminder days are set in Settings"),
         ("WARNINGS", None, None, None),
         ("Rows with a message (Check numbers)", f'=COUNTIF(\'{INVT}\'!$G${FIRST}:$J${LAST},"Check numbers")', "0", "Should be 0"),
+        ("Rows needing a check (Row check column)", f'=COUNTIFS(\'{INVT}\'!$Q${FIRST}:$Q${LAST},"<>OK",\'{INVT}\'!$B${FIRST}:$B${LAST},"<>")', "0", "Read the Row check column in Invoice Tracker"),
     ]
 
 
@@ -384,9 +409,9 @@ def build_bundle(layout="phone", locked=True, business=J.BRAND, currency="USD", 
     ], layout)
     _settings(wb, rows, business)
     J._build_job_rows(wb, layout) if hasattr(J, "_build_job_rows") else _job_tab(wb, layout)
-    _data(wb, EWL, ewl_cols(ADDR["bundle"]), layout, "Yellow = type here. Grey = automatic. One row per extra-work request.")
+    _data(wb, EWL, ewl_cols(ADDR["bundle"], orphan=True), layout, "Yellow = type here. Grey = automatic. One row per extra-work request.")
     _default_billing(wb[EWL])
-    _data(wb, INVT, inv_cols(ADDR["bundle"]), layout, "Yellow = type here. Grey = automatic. One row per invoice.")
+    _data(wb, INVT, inv_cols(ADDR["bundle"], orphan=True), layout, "Yellow = type here. Grey = automatic. One row per invoice.")
     _dashboard(wb, _bundle_sections(), layout)
     _bundle_charts(wb, layout)
     return _finish(wb, locked, currency, trade)
@@ -411,6 +436,12 @@ def _bundle_sections():
             f'-SUMIFS({_rng(EWL, "I")},{_rng(EWL, "M")},"Approved",{_rng(EWL, "B")},"<>")'
             f'-SUMIFS({_rng(EWL, "J")},{_rng(EWL, "M")},"Approved",{_rng(EWL, "B")},"<>")',
             J.MONEY, "Job profit plus approved extra work, minus what that extra work costs"),
+           ("Actual profit: Won and Completed jobs", f'=SUMIFS({_rng(JOBT, "Q")},{_rng(JOBT, "S")},"Won",{_rng(JOBT, "B")},"<>")+SUMIFS({_rng(JOBT, "Q")},{_rng(JOBT, "S")},"Completed",{_rng(JOBT, "B")},"<>")', J.MONEY, "Counts only jobs you have won or completed"),
+           ("Pipeline profit: Quoted jobs (not yet won)", f'=SUMIFS({_rng(JOBT, "Q")},{_rng(JOBT, "S")},"Quoted",{_rng(JOBT, "B")},"<>")', J.MONEY, "Potential profit, not yet earned"),
+           ("Lost jobs: excluded from actual and pipeline", f'=SUMIFS({_rng(JOBT, "Q")},{_rng(JOBT, "S")},"Lost",{_rng(JOBT, "B")},"<>")', J.MONEY, "For reference only. Not added to any total."),
+           ("Job rows with no status", f'=COUNTIFS({_rng(JOBT, "B")},"<>",{_rng(JOBT, "S")},"")', "0", "Choose a Status in Job Costing, so the profit split is complete"),
+           ("Labour rate missing (job rows)", f'=COUNTIF({_rng(JOBT, "U")},"Labor rate missing")', "0", "Hours entered without a labour rate: fix before trusting the profit"),
+           ("Job rows needing a check", f'=COUNTIFS({_rng(JOBT, "U")},"<>OK",{_rng(JOBT, "B")},"<>")', "0", "Read the Row check column in Job Costing"),
            ("Jobs below target margin", f'=COUNTIFS({_rng(JOBT, "R")},"<"&Settings!$B$10,{_rng(JOBT, "R")},"<>",{_rng(JOBT, "B")},"<>")', "0", "Target is set in Settings")]
     ext = _extra_sections(ADDR["bundle"])          # the same full sections as the standalone product
     inv = _invoice_sections(ADDR["bundle"])        # the same full sections as the standalone product
@@ -657,12 +688,16 @@ def _bundle_charts(wb, layout):
             c.alignment = Alignment(wrap_text=True, vertical="center")
 
     t1 = BUNDLE_TOP
-    header(t1, ["Job", "Total cost incl. overhead", "Profit"])
+    header(t1, ["Job (top 10 by quoted revenue, from all 300 rows)", "Total cost incl. overhead", "Profit"])
+    for s in range(4, 304):  # hidden helper: quoted revenue plus a row tie-breaker, for every job row
+        ws.cell(row=s, column=26, value=f"=IF('Job Costing'!$B{s}=\"\",\"\",N('Job Costing'!$D{s})+ROW()/1000000)")
+    ws.column_dimensions["Z"].hidden = True
     for k in range(CHART_ROWS):
-        r, s = t1 + 1 + k, 4 + k
-        ws.cell(row=r, column=1, value=f"=IF('Job Costing'!$B{s}=\"\",\"\",'Job Costing'!$B{s})")
-        ws.cell(row=r, column=2, value=f"=N('Job Costing'!$P{s})").number_format = J.MONEY
-        ws.cell(row=r, column=3, value=f"=N('Job Costing'!$Q{s})").number_format = J.MONEY
+        r = t1 + 1 + k
+        m = f"MATCH(LARGE($Z$4:$Z$303,{k + 1}),$Z$4:$Z$303,0)"
+        ws.cell(row=r, column=1, value=f"=IFERROR(INDEX('Job Costing'!$B$4:$B$303,{m}),\"\")")
+        ws.cell(row=r, column=2, value=f"=IFERROR(N(INDEX('Job Costing'!$P$4:$P$303,{m})),0)").number_format = J.MONEY
+        ws.cell(row=r, column=3, value=f"=IFERROR(N(INDEX('Job Costing'!$Q$4:$Q$303,{m})),0)").number_format = J.MONEY
     t2 = t1 + CHART_ROWS + 3
     header(t2, ["Quoted revenue split", "Amount"])
     split = [("Direct cost", "=SUM('Job Costing'!$M$4:$M$303)"),
@@ -736,6 +771,16 @@ def _bundle_charts(wb, layout):
 def _finish(wb, locked, currency, trade):
     wb[SET]["B5"] = currency
     wb[SET]["B6"] = trade
+    from openpyxl.worksheet.properties import PageSetupProperties as _PSP
+    for _name in (DASH, INVT, "Charts"):
+        if _name in wb.sheetnames:
+            _ws = wb[_name]
+            _ws.page_setup.orientation = "landscape"
+            _ws.page_setup.fitToWidth = 1
+            _ws.page_setup.fitToHeight = 0
+            _ws.sheet_properties.pageSetUpPr = _PSP(fitToPage=True)
+            if _name == DASH:
+                _ws.print_area = f"A1:C{_ws.max_row}"
     for ws in wb.worksheets:
         ws.protection.sheet = locked
     if not locked:

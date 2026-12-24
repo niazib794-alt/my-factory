@@ -22,7 +22,7 @@ class ChartSheet(unittest.TestCase):
             wb = load_workbook(io.BytesIO(J.workbook_bytes(layout=layout, locked=True)))
             n = sum(1 for ws in wb.worksheets[:6] for row in ws.iter_rows() for c in row
                     if isinstance(c.value, str) and c.value.startswith("="))
-            self.assertEqual(n, 3686, layout)
+            self.assertEqual(n, 3986, layout)  # 3686 + 300: the Row check column (one formula per job row) was requested
 
     def test_one_stacked_column_chart_in_navy_and_amber(self):
         for layout in ("phone", "laptop"):

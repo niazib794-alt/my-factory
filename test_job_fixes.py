@@ -108,7 +108,7 @@ class JobFixes(unittest.TestCase):
             wb = load_workbook(io.BytesIO(J.workbook_bytes(layout=layout, locked=True)))
             self.assertEqual(wb["Job Costing"].freeze_panes, freeze)
             self.assertEqual(wb["Change Orders"].freeze_panes, freeze)
-            self.assertEqual(wb["Job Costing"].print_area.split("!")[1], "$A$1:$T$303")
+            self.assertEqual(wb["Job Costing"].print_area.split("!")[1], "$A$1:$U$303")
             self.assertEqual(wb["Change Orders"].print_area.split("!")[1], "$A$1:$W$303")
             self.assertEqual(wb["Client Quote"].print_area.split("!")[1], "$A$1:$D$45")
             self.assertEqual(wb["Dashboard"].print_area.split("!")[0], "'Dashboard'")
