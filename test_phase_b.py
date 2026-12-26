@@ -264,7 +264,7 @@ class PhaseB(unittest.TestCase):
         self.assertTrue(close(self.h.v("bundle_terms15", "Invoice Tracker", "H4"), 60))   # 75 days - 15 day terms
 
     def test_bundle_dashboard_matches_standalone_sections(self):
-        bundle_labels = [self.h.results["bundle"][N.DASH][f"A{r}"].value for r in range(3, 60)]
+        bundle_labels = [self.h.results["bundle"][N.DASH][f"A{r}"].value for r in range(3, self.h.results["bundle"][N.DASH].max_row + 1)]
         for label in ("Late fee estimate (not a charge)", "Follow-ups due (next follow-up within the reminder days, or late)",
                       "Approval rate", "Average days waiting (open)", "1-30 days", "Overdue invoices"):
             self.assertIn(label, [str(x) for x in bundle_labels], label)

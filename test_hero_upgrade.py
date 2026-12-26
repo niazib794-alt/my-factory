@@ -92,6 +92,13 @@ class HeroBundle(unittest.TestCase):
         self.assertEqual(names[1], "No rate job")  # revenue 200 is the second largest
         self.assertEqual(names[2], "Won job")      # revenue 100 is the third
 
+    def test_top_three_summary_matches_the_existing_figures(self):
+        d = self.r["Dashboard"]
+        top = {d[f"A{r}"].value: d[f"B{r}"].value for r in range(3, 8) if d[f"A{r}"].value}
+        self.assertAlmostEqual(top["1. Approved, still to bill"], self.dash("Approved, still to bill"), places=2)
+        self.assertAlmostEqual(top["2. Overdue balance"], self.dash("Overdue balance"), places=2)
+        self.assertEqual(top["3. Jobs to check (below target margin or labour rate missing)"], 1)  # the No rate job
+
     def test_no_error_cells_after_recalculation(self):
         errs = [f"{ws.title}!{c.coordinate}" for ws in self.r.worksheets for row in ws.iter_rows() for c in row
                 if isinstance(c.value, str) and c.value.startswith(ERR)]

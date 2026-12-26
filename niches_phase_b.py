@@ -442,10 +442,20 @@ def _bundle_sections():
            ("Job rows with no status", f'=COUNTIFS({_rng(JOBT, "B")},"<>",{_rng(JOBT, "S")},"")', "0", "Choose a Status in Job Costing, so the profit split is complete"),
            ("Labour rate missing (job rows)", f'=COUNTIF({_rng(JOBT, "U")},"Labor rate missing")', "0", "Hours entered without a labour rate: fix before trusting the profit"),
            ("Job rows needing a check", f'=COUNTIFS({_rng(JOBT, "U")},"<>OK",{_rng(JOBT, "B")},"<>")', "0", "Read the Row check column in Job Costing"),
-           ("Jobs below target margin", f'=COUNTIFS({_rng(JOBT, "R")},"<"&Settings!$B$10,{_rng(JOBT, "R")},"<>",{_rng(JOBT, "B")},"<>")', "0", "Target is set in Settings")]
+           ("Jobs below target margin", f'=COUNTIFS({_rng(JOBT, "R")},"<"&Settings!$B$10,{_rng(JOBT, "R")},"<>",{_rng(JOBT, "B")},"<>",{_rng(JOBT, "S")},"<>Lost")', "0", "Target is set in Settings")]
     ext = _extra_sections(ADDR["bundle"])          # the same full sections as the standalone product
     inv = _invoice_sections(ADDR["bundle"])        # the same full sections as the standalone product
-    return job + ext + inv
+    summary = [
+        ("MONEY LEAK SUMMARY (top 3)", None, None, None),
+        ("1. Approved, still to bill", f'=SUM({_rng(EWL, "T")})', J.MONEY,
+         "Approved extra work not invoiced yet. Invoice these now. Amounts are in the currency set in Settings."),
+        ("2. Overdue balance", f'=SUMIFS({_rng(INVT, "G")},{_rng(INVT, "J")},"Overdue")', J.MONEY,
+         "Invoices past their due date. Follow up now. Amounts are in the currency set in Settings."),
+        ("3. Jobs to check (below target margin or labour rate missing)",
+         f'=SUMPRODUCT(--((ISNUMBER({_rng(JOBT, "R")})*({_rng(JOBT, "R")}<Settings!$B$10)*({_rng(JOBT, "S")}<>"Lost")+({_rng(JOBT, "U")}="Labor rate missing")*({_rng(JOBT, "S")}<>"Lost"))>0))',
+         "0", "Each open job is counted once. Lost jobs are not counted."),
+    ]
+    return summary + job + ext + inv
 
 
 def _default_billing(ws):
