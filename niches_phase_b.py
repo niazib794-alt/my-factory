@@ -446,7 +446,7 @@ def _bundle_sections():
     ext = _extra_sections(ADDR["bundle"])          # the same full sections as the standalone product
     inv = _invoice_sections(ADDR["bundle"])        # the same full sections as the standalone product
     summary = [
-        ("MONEY LEAK SUMMARY (top 3)", None, None, None),
+        ("SEE WHAT NEEDS YOUR ATTENTION (top 3)", None, None, None),
         ("1. Approved, still to bill", f'=SUM({_rng(EWL, "T")})', J.MONEY,
          "Approved extra work not invoiced yet. Invoice these now. Amounts are in the currency set in Settings."),
         ("2. Overdue balance", f'=SUMIFS({_rng(INVT, "G")},{_rng(INVT, "J")},"Overdue")', J.MONEY,
@@ -803,7 +803,7 @@ def _finish(wb, locked, currency, trade):
     return wb
 
 
-def workbook_bytes(product, layout="phone", locked=True, **kw):
+def workbook_bytes(product, layout="phone", locked=True, polish=True, sample=False, **kw):
     builder = {"extra_work": build_extra_work, "invoice": build_invoice, "bundle": build_bundle}[product]
     buf = io.BytesIO()
     wb = builder(layout=layout, locked=locked, **kw)
@@ -815,5 +815,8 @@ def workbook_bytes(product, layout="phone", locked=True, **kw):
                 for c in row:
                     if (c.font.sz or 0) < 13:
                         c.font = Font(name=J.FONT, size=13, bold=c.font.b, italic=c.font.i, color=c.font.color)
+    if product == "bundle" and polish:
+        import visual_polish
+        visual_polish.polish_bundle(wb, layout, sample=sample)
     wb.save(buf)
     return buf.getvalue()

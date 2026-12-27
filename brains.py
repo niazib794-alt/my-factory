@@ -1003,7 +1003,7 @@ def _tab_note(tab):
     """What each tab is for, as the buyer sees it. Charts and Dashboard are read-only."""
     notes = {"START HERE": "read this first.",
              "Settings": "type your defaults here (yellow cells only).",
-             "Dashboard": "automatic totals and warnings. Read-only: do not type here.",
+             "Dashboard": "automatic totals and warnings. The three cards at the top show what needs attention: unbilled work, overdue invoices and jobs to check. Read-only: do not type here.",
              "Charts": "auto-linked and read-only: the charts update from the tabs above. Do not type here."}
     return notes.get(tab, "type one row per item in the yellow cells. Grey cells calculate for you.")
 
