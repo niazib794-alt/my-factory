@@ -319,7 +319,7 @@ class BundleUpgrade(unittest.TestCase):
         charts = sorted(n for n in z.namelist() if re.match(r"xl/charts/chart\d+\.xml$", n))
         self.assertEqual(len(charts), 3)
         bar = z.read(charts[0]).decode("utf-8", "ignore")
-        self.assertEqual(re.findall(r'barDir val="(\w+)"', bar), ["col"])
+        self.assertEqual(re.findall(r'barDir val="(\w+)"', bar), ["bar"])  # horizontal stacked bars
         self.assertEqual(re.findall(r'grouping val="(\w+)"', bar), ["stacked"])
         self.assertIn("'Charts'!$B$61:$B$70", bar)
         donut1 = z.read(charts[1]).decode("utf-8", "ignore")

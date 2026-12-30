@@ -39,13 +39,15 @@ class VisualPolish(unittest.TestCase):
                 for ws_p, ws_q in zip(plain.worksheets, polished.worksheets):
                     self.assertEqual(ws_p.protection.sheet, ws_q.protection.sheet, ws_p.title)
                     self.assertEqual(len(ws_p.data_validations.dataValidation), len(ws_q.data_validations.dataValidation), ws_p.title)
-                    self.assertEqual(sum(len(r.rules) for r in ws_p.conditional_formatting),
+                    extra = 3 if ws_p.title == "Dashboard" else 0  # the amber and red accents on the three top figures (intended)
+                    self.assertEqual(sum(len(r.rules) for r in ws_p.conditional_formatting) + extra,
                                      sum(len(r.rules) for r in ws_q.conditional_formatting), ws_p.title)
                     flags_p = [(c.coordinate, c.protection.locked) for row in ws_p.iter_rows() for c in row if c.value is not None]
                     flags_q = [(c.coordinate, c.protection.locked) for row in ws_q.iter_rows() for c in row if c.value is not None]
                     self.assertEqual(flags_p, flags_q, (layout, locked, ws_p.title))
 
-    def test_charts_are_the_same_definitions(self):
+    def test_charts_keep_the_same_references_and_types(self):
+        # styling may change colours and sizes; the data each chart reads and its type must not change
         for layout in ("phone", "laptop"):
             a = zipfile.ZipFile(io.BytesIO(N.workbook_bytes("bundle", layout=layout, locked=True, polish=False, business="Gripco", currency="USD", trade="Plumber")))
             b = zipfile.ZipFile(io.BytesIO(N.workbook_bytes("bundle", layout=layout, locked=True, polish=True, business="Gripco", currency="USD", trade="Plumber")))
@@ -54,12 +56,21 @@ class VisualPolish(unittest.TestCase):
             self.assertEqual(len(ca), 3)
             self.assertEqual(ca, cb)
             for name in ca:
-                self.assertEqual(a.read(name), b.read(name), name)
+                xa, xb = a.read(name).decode(), b.read(name).decode()
+                self.assertEqual(re.findall(r"<c:f>([^<]+)</c:f>", xa), re.findall(r"<c:f>([^<]+)</c:f>", xb), name)
+                self.assertEqual(re.findall(r"(barChart|doughnutChart)", xa), re.findall(r"(barChart|doughnutChart)", xb), name)
 
     def test_kpi_cards_and_print_setup_are_applied(self):
         wb = _bundle("laptop", True, True)
         d = wb["Dashboard"]
-        kpi = [r for r in range(1, d.max_row + 1) if str(d[f"A{r}"].value or "").startswith(("1. ", "2. ", "3. "))]
+        top = next(r for r in range(1, d.max_row + 1) if str(d[f"A{r}"].value or "").startswith("SEE WHAT"))
+        kpi = []
+        for r in range(top + 1, d.max_row + 1):
+            label = str(d[f"A{r}"].value or "").strip()
+            if d[f"B{r}"].value is None and label.isupper():
+                break  # the next section header ends the top block
+            if label in ("Approved still to bill", "Overdue balance", "Jobs to check"):
+                kpi.append(r)
         self.assertEqual(len(kpi), 3)
         for r in kpi:
             self.assertEqual(d[f"A{r}"].fill.start_color.rgb[-6:], "FBF7EA")

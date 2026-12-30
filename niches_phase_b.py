@@ -396,6 +396,7 @@ def build_bundle(layout="phone", locked=True, business=J.BRAND, currency="USD", 
         (18, "Follow-up reminder (days)", 7, "whole", "Invoices due within this many days, or late, are counted as follow-ups.", True)]
     _start(wb, "START HERE", [
         "All-in-One Contractor Bundle: Job Costing, Extra Work approvals, and Invoice & Payment tracking in one workbook.",
+        "Before you start: set your markup % and labor rate in Settings.",
         "1. Settings: business name, currency, trade, and every default for the three parts.",
         "2. Job Costing: one row per job. Profit and margin are calculated for you.",
         "3. Extra Work Log: one row per extra-work request, with client decision and billing.",
@@ -447,13 +448,13 @@ def _bundle_sections():
     inv = _invoice_sections(ADDR["bundle"])        # the same full sections as the standalone product
     summary = [
         ("SEE WHAT NEEDS YOUR ATTENTION (top 3)", None, None, None),
-        ("1. Approved, still to bill", f'=SUM({_rng(EWL, "T")})', J.MONEY,
+        ("Approved still to bill", f'=SUM({_rng(EWL, "T")})', J.MONEY,
          "Approved extra work not invoiced yet. Invoice these now. Amounts are in the currency set in Settings."),
-        ("2. Overdue balance", f'=SUMIFS({_rng(INVT, "G")},{_rng(INVT, "J")},"Overdue")', J.MONEY,
+        ("Overdue balance", f'=SUMIFS({_rng(INVT, "G")},{_rng(INVT, "J")},"Overdue")', J.MONEY,
          "Invoices past their due date. Follow up now. Amounts are in the currency set in Settings."),
-        ("3. Jobs to check (below target margin or labour rate missing)",
+        ("Jobs to check",
          f'=SUMPRODUCT(--((ISNUMBER({_rng(JOBT, "R")})*({_rng(JOBT, "R")}<Settings!$B$10)*({_rng(JOBT, "S")}<>"Lost")+({_rng(JOBT, "U")}="Labor rate missing")*({_rng(JOBT, "S")}<>"Lost"))>0))',
-         "0", "Each open job is counted once. Lost jobs are not counted."),
+         "0", "Below target margin or labour rate missing. Each open job counted once; lost jobs not counted."),
     ]
     return summary + job + ext + inv
 
@@ -677,6 +678,20 @@ def _charts_sheet(wb, layout, kind):
 
 
 BUNDLE_TOP = 60  # the chart tables start here; the charts sit above them
+
+
+def _amount_labels():
+    """Only the amount on each bar or slice: no series name, category name or legend key."""
+    from openpyxl.chart.label import DataLabelList
+    dl = DataLabelList()
+    dl.showVal = True
+    dl.showSerName = False
+    dl.showCatName = False
+    dl.showLegendKey = False
+    dl.showPercent = False
+    from openpyxl.chart.data_source import NumFmt
+    dl.numFmt = NumFmt(formatCode="#,##0;-#,##0;;", sourceLinked=False)  # whole amounts; zero hidden so empty rows look empty
+    return dl
 PALETTE = ["1E3A8A", "F59E0B", "0F766E", "3B82F6", "16A34A", "64748B"]
 
 
@@ -723,54 +738,73 @@ def _bundle_charts(wb, layout):
     for k, (label, f) in enumerate(status):
         ws.cell(row=t3 + 1 + k, column=1, value=label)
         ws.cell(row=t3 + 1 + k, column=2, value=f).number_format = J.MONEY
+    for row in ws.iter_rows(min_row=t1 + 1, max_row=t3 + len(status), min_col=2, max_col=3):
+        for c in row:
+            if c.value is not None:
+                c.number_format = "#,##0;-#,##0;"  # whole amounts, zero shown blank (display only)
     for row in ws.iter_rows(min_row=t1, max_row=t3 + len(status), min_col=1, max_col=3):
         for c in row:
             c.border = J.BOX
             if c.row not in (t1, t2, t3):
                 c.font = Font(name=J.FONT, size=11)
 
-    # chart 1: stacked column (bar) chart of the jobs
+    from openpyxl.chart.label import DataLabelList
+    from openpyxl.chart.series import SeriesLabel
+    from openpyxl.chart.shapes import GraphicalProperties
+    COST, PROFIT, OVERHEAD, PAID, OUTSTANDING = "64748B", "16A34A", "CBD5E1", "16A34A", "DC2626"  # by meaning
+    # chart 1: stacked column of cost (slate) and profit (green) by job; value axis starts at 0
     bar = BarChart()
-    bar.type, bar.grouping, bar.overlap = "col", "stacked", 100
-    bar.title = "Jobs: cost and profit (stacked = quoted revenue)"
+    bar.type, bar.grouping, bar.overlap = "bar", "stacked", 100  # horizontal: job names stay readable on a phone
+    bar.title = "Cost and profit by job"
     bar.add_data(Reference(ws, min_col=2, max_col=3, min_row=t1, max_row=t1 + CHART_ROWS), titles_from_data=True)
     bar.set_categories(Reference(ws, min_col=1, min_row=t1 + 1, max_row=t1 + CHART_ROWS))
-    for series, colour in zip(bar.series, (PALETTE[0], PALETTE[1])):
+    for series, colour in zip(bar.series, (COST, PROFIT)):
         series.graphicalProperties.solidFill = colour
         series.graphicalProperties.line.solidFill = colour
+    bar.dataLabels = _amount_labels()
     bar.legend.position = "b"
+    bar.y_axis.scaling.min = 0
+    bar.y_axis.majorGridlines = None
+    bar.x_axis.title = None
+    bar.y_axis.title = None
     bar.x_axis.delete = False
     bar.y_axis.delete = False
+    bar.graphical_properties = GraphicalProperties(solidFill="FFFFFF")
 
-    def donut(data_rows, title):
+    def donut(rows, title, colours, names):
         ch = DoughnutChart()
-        ch.holeSize = 50
+        ch.holeSize = 55
         ch.title = title
-        ch.add_data(Reference(ws, min_col=2, min_row=data_rows[0], max_row=data_rows[1]), titles_from_data=False)
-        ch.set_categories(Reference(ws, min_col=1, min_row=data_rows[0], max_row=data_rows[1]))
+        ch.varyColors = True
+        ch.add_data(Reference(ws, min_col=2, min_row=rows[0], max_row=rows[1]), titles_from_data=False)
+        ch.set_categories(Reference(ws, min_col=1, min_row=rows[0], max_row=rows[1]))
         series = ch.series[0]
-        for i in range(data_rows[1] - data_rows[0] + 1):
+        series.tx = SeriesLabel(v="Amount")
+        for i, colour in enumerate(colours):
             pt = DataPoint(idx=i)
-            pt.graphicalProperties.solidFill = PALETTE[i % len(PALETTE)]
+            pt.graphicalProperties.solidFill = colour
+            pt.graphicalProperties.line.solidFill = "FFFFFF"
             series.dPt.append(pt)
-        ch.dataLabels = DataLabelList()
-        ch.dataLabels.showPercent = True
-        ch.legend.position = "r"
+        ch.dataLabels = _amount_labels()
+        ch.legend.position = "b"
+        ch.graphical_properties = GraphicalProperties(solidFill="FFFFFF")
         return ch
 
-    donut1 = donut((t2 + 1, t2 + len(split)), "Quoted revenue split (all jobs)")
-    donut2 = donut((t3 + 1, t3 + len(status)), "Invoices: paid and outstanding")
+    donut1 = donut((t2 + 1, t2 + len(split)), "Revenue split", (COST, OVERHEAD, PROFIT), None)
+    donut2 = donut((t3 + 1, t3 + len(status)), "Paid vs outstanding", (PAID, OUTSTANDING), None)
+    # all three charts stacked one below the other; phone width fits a phone screen, laptop is wider
     if layout == "phone":
-        for ch, anchor in ((bar, "A3"), (donut1, "A21"), (donut2, "A39")):
-            ch.width, ch.height = 7.5, 8.0
-            ws.add_chart(ch, anchor)
+        bar.width, bar.height = 7.5, 8.0
+        donut1.width, donut1.height = 7.5, 8.0
+        donut2.width, donut2.height = 7.5, 8.0
+        anchors = ("A3", "A21", "A39")
     else:
-        bar.width, bar.height = 16.0, 10.0
-        donut1.width, donut1.height = 12.0, 10.0
-        donut2.width, donut2.height = 12.0, 10.0
-        ws.add_chart(bar, "A3")
-        ws.add_chart(donut1, "K3")
-        ws.add_chart(donut2, "A24")
+        bar.width, bar.height = 16.0, 9.0
+        donut1.width, donut1.height = 16.0, 9.0
+        donut2.width, donut2.height = 16.0, 9.0
+        anchors = ("A3", "A22", "A41")
+    for ch, anchor in zip((bar, donut1, donut2), anchors):
+        ws.add_chart(ch, anchor)
     ws.column_dimensions["A"].width = 30 if layout == "laptop" else 24
     ws.column_dimensions["B"].width = 20
     ws.column_dimensions["C"].width = 16
@@ -807,6 +841,9 @@ def workbook_bytes(product, layout="phone", locked=True, polish=True, sample=Fal
     builder = {"extra_work": build_extra_work, "invoice": build_invoice, "bundle": build_bundle}[product]
     buf = io.BytesIO()
     wb = builder(layout=layout, locked=locked, **kw)
+    if product == "bundle" and sample:
+        from sample_data import fill_bundle_sample
+        fill_bundle_sample(wb)
     if layout == "phone":
         # phone files: no gridlines, and typed text at least 13 pt (the phone checks require both)
         for ws in wb.worksheets:

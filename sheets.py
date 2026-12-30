@@ -693,7 +693,7 @@ BIZ_REF = "Settings!$B$7"
 
 def build_workbook(module, currency="USD", business=None, layout="laptop", theme=None,
                    protect=True, validations=True, conditional=True, text=None,
-                   trade="plumber", style=None, brand=None):
+                   trade="plumber", style=None, brand=None, sample=False):
     """Return the .xlsx file as bytes.
 
     layout: "laptop" or "phone". trade: a key of TRADES (header colours). style: from refine_style().
@@ -706,7 +706,7 @@ def build_workbook(module, currency="USD", business=None, layout="laptop", theme
         import niches_phase_b as _nb
         _label = TRADES.get(trade, TRADES["plumber"])["label"]
         return _nb.workbook_bytes(NICHE_ROUTE[module], layout="phone" if layout == "phone" else "laptop",
-                                  locked=bool(protect), business=business or BRAND, currency=currency, trade=_label)
+                                  locked=bool(protect), business=business or BRAND, currency=currency, trade=_label, sample=bool(sample))
     if module == "job_costing":
         # Job Costing is built by jobcosting_v3 (six tabs, tested in LibreOffice)
         import jobcosting_v3 as _v3
